@@ -1,0 +1,31 @@
+{
+  "name": "yaet-front",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "start": "ng serve",
+    "build": "ng build",
+    "build:dev": "ng build --configuration development"
+  },
+  "dependencies": {
+    "@angular/common": "~22.3.2",
+    "@angular/compiler": "~22.3.2",
+    "@angular/core": "~22.3.2",
+    "@angular/platform-browser": "~22.3.2",
+    "@tauri-apps/api": "^2.0.0",
+    "@xterm/addon-fit": "^0.10.0",
+    "@xterm/addon-web-links": "^0.11.0",
+    "@xterm/addon-webgl": "^0.18.0",
+    "@xterm/xterm": "^5.5.0",
+    "rxjs": "~7.8.0",
+    "tslib": "^2.3.0",
+    "zone.js": "~0.15.1"
+  },
+  "devDependencies": {
+    "@angular/build": "~22.3.0",
+    "@angular/cli": "~22.3.0",
+    "@angular/compiler-cli": "~22.3.2",
+    "@types/node": "^25.7.0",
+    "typescript": "~6.0.3"
+  }
+}

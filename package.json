@@ -1,0 +1,17 @@
+{
+  "name": "yaet",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "tauri dev",
+    "build": "tauri build",
+    "front:start": "npm --prefix front run start",
+    "front:build": "npm --prefix front run build",
+    "front:install": "npm --prefix front ci",
+    "test:rust": "cargo test -p yaet-core -p yaet-connectors",
+    "check": "cargo check -p yaet-core -p yaet-connectors && npm --prefix front run build"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.0.0"
+  }
+}

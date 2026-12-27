@@ -1,0 +1,8 @@
+[package]
+name = "yaet-connectors"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+portable-pty = "0.9"
