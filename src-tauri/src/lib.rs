@@ -77,7 +77,7 @@ fn pty_open(
         return Err(format!("pty session '{id}' already exists"));
     }
 
-    let mut spawned = LocalPty::spawn(&PtyOptions {
+    let spawned = LocalPty::spawn(&PtyOptions {
         exec,
         cwd,
         cols,

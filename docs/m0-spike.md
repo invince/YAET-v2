@@ -43,20 +43,23 @@
   - `tauri-check`：三平台矩阵，安装平台依赖后 `cargo check -p yaet`
   - `bundle-probe`：Ubuntu 上 `tauri build --debug --bundles deb` 打包探针
 
-## 验证记录（本机）
+## 验证记录（本机，已安装系统开发包）
 
 - `cargo test -p yaet-core -p yaet-connectors`：6 passed
 - `npm --prefix front run build`：通过，initial bundle 约 558 kB raw / 124 kB transfer
-- `npx tauri info`：配置被 CLI 识别（tauri 2.13.1 / tauri-build 2.8.1 / wry 0.58.2），但本机缺少系统开发包：
-  - `webkit2gtk-4.1: not installed`
-  - `rsvg2: not installed`
-  - 因此本机无法完成 `cargo check -p yaet` / 真实窗口启动，需在有 `libwebkit2gtk-4.1-dev` 的机器或 CI 上验证
+- `npx tauri info`：`webkit2gtk-4.1 2.52.6`、`rsvg2 2.58.0` 均通过；tauri 2.13.1 / tauri-build 2.8.1 / wry 0.58.2
+- `cargo check -p yaet`：通过（无警告）
+- `npx tauri build --debug --bundles deb`：通过，产出 `YAET_0.1.0_arm64.deb`（41.54 MiB）
+- 在 Xvfb 1280x800 软件渲染下真实启动 `target/debug/yaet`：
+  - 窗口标题 YAET v0.1.0，顶部 `linux (aarch64)`，configDir 为 `$YAET_HOME/.yaet-v2`
+  - 本地 shell 自动连接（`status: connected`），WebGL renderer 可用
+  - xdotool 输入 `echo hello-yaet-m0` 收到正确回显，界面显示 `echo 6.0 ms`
+  - 进程树 RSS：yaet 主进程约 172 MB + WebKitWebProcess 约 323 MB + WebKitNetworkProcess 约 47 MB（debug 构建、Xvfb 软件渲染，含本地 shell）
 
 ## 仍需在真实环境完成的 Spike
 
-- [ ] 三平台 WebView 实测：Linux WebKitGTK / Windows WebView2 / macOS WKWebView
-  - xterm WebGL 渲染、中文 IME、剪贴板、拖拽
-  - 本地 PTY 输入延迟（当前组件已显示 `echo X ms` 近似值）
+- [x] Linux WebKitGTK 基本启动 + xterm WebGL + 本地 PTY 往返（Xvfb 下已验证）
+- [ ] Windows WebView2 / macOS WKWebView 实测；三平台中文 IME、剪贴板、拖拽
 - [ ] noVNC / ironrdp-wasm 在 Tauri WebView 中的兼容性
 - [ ] Rust 后端 VNC(RFB) / RDP(IronRDP) 解码到前端 canvas 的原型与编码/性能评估（D6 退路阈值）
 - [ ] 三平台打包实测：NSIS / AppImage+deb / dmg+zip；`tauri-plugin-updater` 签名流程
@@ -67,7 +70,8 @@
 在一台 Ubuntu 24.04 ARM64、Xvfb 软件渲染环境上启动 v1 Electron（`NODE_ENV=e2e`、临时 `YAET_HOME`）8 秒后采样：
 
 - 7 个 Electron/Chromium 进程，RSS 合计约 870 MB（main 约 323 MB、renderer 约 179 MB、GPU 约 147 MB、utility 约 71 MB、两个 zygote 约 53 MB、另一个主进程约 44 MB）
-- 该采样受同机已有进程与 Xvfb 软件渲染影响，仅作数量级参考；后续在真实桌面环境的干净流程中复测
+- 同一台机器 Xvfb 下 M0 Tauri（debug）进程树约 543 MB（yaet 172 + WebKitWebProcess 323 + WebKitNetworkProcess 47），少于 v1 的约 870 MB / 7 进程
+- 两侧均受 Xvfb 软件渲染与同机负载影响，仅作数量级参考；后续在真实桌面环境、release 构建下复测
 
 ## 下一步
 
