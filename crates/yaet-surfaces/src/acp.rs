@@ -22,7 +22,6 @@ pub const PROMPT_EXCLUDED_TOOLS: [&str; 5] = [
 
 #[derive(Clone)]
 struct Session {
-    cwd: String,
     model: Option<String>,
 }
 
@@ -74,21 +73,12 @@ impl AcpServer {
             }),
             "session/new" => {
                 let session_id = self.new_session_id();
-                let cwd = request
-                    .pointer("/params/cwd")
-                    .and_then(Value::as_str)
-                    .map(str::to_string)
-                    .unwrap_or_else(|| {
-                        std::env::current_dir()
-                            .map(|p| p.to_string_lossy().into_owned())
-                            .unwrap_or_else(|_| ".".into())
-                    });
                 let model = request
                     .pointer("/params/model")
                     .and_then(Value::as_str)
                     .map(str::to_string);
                 if let Ok(mut sessions) = self.sessions.lock() {
-                    sessions.insert(session_id.clone(), Session { cwd, model });
+                    sessions.insert(session_id.clone(), Session { model });
                 }
                 json!({ "jsonrpc": "2.0", "id": id, "result": { "sessionId": session_id } })
             }

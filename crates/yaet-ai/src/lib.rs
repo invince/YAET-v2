@@ -1,12 +1,11 @@
-//! OpenAI-compatible AI provider client: model listing, chat, streaming chat
-//! (SSE) and the tool-calling function loop used by the built-in AI chat.
+//! OpenAI-compatible AI provider client: model listing, chat and streaming
+//! chat (SSE).
 //!
 //! Mirrors v1 `adapter/ai/aiClient.js` + `adapter/ai/functionLoop.js`:
 //! - `stream_options` retry (some servers reject the field)
 //! - SSE `data:` parsing, `[DONE]`, usage-only final chunks, buffered JSON fallback
 //! - idle + total stream timeouts
 //! - abort via a cancellation token (Stop button / switching chats)
-//! - whole-run token budget + depth cap
 
 use std::time::Duration;
 
@@ -38,19 +37,25 @@ impl AiError {
 
 #[derive(Debug, Clone)]
 pub struct CancelToken {
+    cancelled: std::sync::Arc<std::sync::atomic::AtomicBool>,
     tx: watch::Sender<bool>,
 }
 
 impl CancelToken {
     pub fn new() -> Self {
         let (tx, _) = watch::channel(false);
-        Self { tx }
+        Self {
+            cancelled: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
+            tx,
+        }
     }
     pub fn cancel(&self) {
+        self.cancelled
+            .store(true, std::sync::atomic::Ordering::SeqCst);
         let _ = self.tx.send(true);
     }
     pub fn is_cancelled(&self) -> bool {
-        *self.tx.borrow()
+        self.cancelled.load(std::sync::atomic::Ordering::SeqCst)
     }
     pub async fn cancelled(&self) {
         if self.is_cancelled() {

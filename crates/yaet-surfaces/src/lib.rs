@@ -38,7 +38,10 @@ pub struct Runtime {
 }
 
 pub fn load_runtime() -> Result<Runtime, String> {
-    let config_dir = yaet_core::app_config_path();
+    load_runtime_at(yaet_core::app_config_path())
+}
+
+pub fn load_runtime_at(config_dir: PathBuf) -> Result<Runtime, String> {
     let env_kind = yaet_core::YaetEnv::detect();
     let keyring = yaet_keyring::Keyring::new(&config_dir, env_kind);
     let mut context = ToolContext::new(&config_dir, env_kind);

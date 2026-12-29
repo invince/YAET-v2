@@ -1,3 +1,6 @@
+#[macro_use]
+pub mod ai_commands;
+
 pub mod file_explorer;
 pub mod support;
 pub mod tunnels;
@@ -12,6 +15,7 @@ use std::thread;
 use std::time::Duration;
 
 use base64::Engine;
+use crate::ai_commands::{ai_fetch_models, ai_send_chat, ai_send_chat_stream, ai_read_context_file, ai_send_with_tools, acp_send, acp_fetch_models, acp_close};
 use serde::Serialize;
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -1298,6 +1302,14 @@ pub fn run() {
             crypto_decrypt,
             config_get,
             config_save,
+            ai_fetch_models,
+            ai_send_chat,
+            ai_send_chat_stream,
+            ai_read_context_file,
+            ai_send_with_tools,
+            acp_send,
+            acp_fetch_models,
+            acp_close,
             known_hosts_list,
             known_hosts_add,
             known_hosts_remove,

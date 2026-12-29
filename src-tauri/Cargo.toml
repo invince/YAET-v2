@@ -23,3 +23,5 @@ yaet-connectors = { path = "../crates/yaet-connectors" }
 yaet-keyring = { path = "../crates/yaet-keyring" }
 yaet-tools = { path = "../crates/yaet-tools" }
 yaet-session = { path = "../crates/yaet-session" }
+yaet-ai = { path = "../crates/yaet-ai" }
+yaet-surfaces = { path = "../crates/yaet-surfaces" }

@@ -6525,11 +6525,13 @@ dependencies = [
  "tauri",
  "tauri-build",
  "tokio",
+ "yaet-ai",
  "yaet-cipher",
  "yaet-connectors",
  "yaet-core",
  "yaet-keyring",
  "yaet-session",
+ "yaet-surfaces",
  "yaet-tools",
 ]
 

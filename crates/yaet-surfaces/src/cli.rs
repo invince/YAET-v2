@@ -9,7 +9,6 @@ use serde_json::{json, Value};
 use yaet_core::{ConfigStore, KnownHosts, YaetEnv};
 use yaet_exec::{run_human, Actor, ExecutionContext};
 use yaet_keyring::{resolve_master_key_with, Keyring};
-use yaet_policy::Verb;
 use yaet_session::parse_asciinema;
 
 use crate::{load_runtime, ssh_config};
@@ -231,13 +230,6 @@ async fn run_doctor(argv: Vec<String>) -> Result<i32, String> {
     Ok(0)
 }
 
-fn timestamp_stamp() -> String {
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0);
-    format!("{now}")
-}
 
 async fn run_masterkey(argv: Vec<String>) -> Result<i32, String> {
     let Some(sub) = argv.first() else {
