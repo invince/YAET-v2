@@ -1,0 +1,68 @@
+# Integration harness for YAET v2: real OpenSSH in a container, driven by the
+# Rust integration tests in `integration/tests/`.
+#
+#   npm run test:integration:docker   # build + wait sshd, run tests in a Rust container
+#   npm run test:integration:host     # same sshd published on 127.0.0.1:2223, tests on host
+#   npm run test:integration:down     # tear containers + volumes down
+#
+# Never part of the fast unit suite: it needs Docker and minutes, not seconds.
+name: yaet-v2-integration
+
+services:
+  sshd:
+    build:
+      context: ./docker
+      dockerfile: sshd.Dockerfile
+    image: yaet-v2-integration-sshd:alpine3.20
+    hostname: sshd
+    volumes:
+      - ssh-keys:/keys
+      - ssh-authkeys:/authkeys
+      - fe-data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 22"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+      start_period: 3s
+
+  test:
+    build:
+      context: ..
+      dockerfile: integration/docker/test.Dockerfile
+    image: yaet-v2-integration-test:rust
+    working_dir: /src
+    depends_on:
+      sshd:
+        condition: service_healthy
+    volumes:
+      - ..:/src:ro
+      - cargo-target:/target
+      - cargo-registry:/usr/local/cargo/registry
+      - ssh-keys:/keys:ro
+      - ssh-authkeys:/authkeys
+    tmpfs:
+      - /tmp
+    environment:
+      - CARGO_TARGET_DIR=/target
+      - YAET_IT_SSH_HOST=sshd
+      - YAET_IT_SSH_PORT=22
+      - YAET_IT_SSH_USER=tester
+      - YAET_IT_SSH_PASSWORD=tester
+      - YAET_IT_KEYS_DIR=/keys
+      - YAET_IT_AUTHKEYS_DIR=/authkeys
+      - YAET_IT_SSH_JUMPER_TARGET_HOST=sshd
+      - YAET_IT_SSH_JUMPER_TARGET_PORT=22
+    command:
+      - sh
+      - -c
+      - |
+        cargo test --locked -p yaet-integration-tests --test ssh_integration -- --test-threads=1 &&
+        cargo test --locked -p yaet-integration-tests --test remote_integration -- --test-threads=1
+
+volumes:
+  ssh-keys:
+  ssh-authkeys:
+  fe-data:
+  cargo-target:
+  cargo-registry:

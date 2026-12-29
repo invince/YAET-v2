@@ -12,6 +12,7 @@ import {
 } from './ElectronConstant';
 import {AbstractElectronService} from './electron.service';
 import {resolveSecretToConfig} from '../../utils/SecretResolver';
+import {Profile} from '../../domain/profile/Profile';
 
 
 @Injectable({
@@ -26,7 +27,7 @@ export class ElectronFileExplorerService extends AbstractElectronService {
     super();
   }
 
-  async registerScpSession(id: string, sshProfile: RemoteTerminalProfile, proxyId?: string) {
+  async registerScpSession(id: string, sshProfile: RemoteTerminalProfile, proxyId?: string, profile?: Profile, trustOnce?: unknown) {
     if (!id || !sshProfile) {
       this.log({ level: 'error', message: "Invalid configuration" });
       return;
@@ -42,7 +43,15 @@ export class ElectronFileExplorerService extends AbstractElectronService {
     if (!resolveSecretToConfig(sshConfig, sshProfile, this.secretStorage, m => this.log(m))) {
       return;
     }
-    await this.ipc.invoke(SESSION_SCP_REGISTER, { id: id, config: sshConfig, proxyId: proxyId });
+    await this.ipc.invoke(SESSION_SCP_REGISTER, {
+      id: id,
+      config: sshConfig,
+      proxyId: proxyId,
+      profileId: profile?.id || null,
+      profileName: profile?.name || null,
+      path: sshProfile.initPath || null,
+      trustOnce: trustOnce ?? null,
+    });
   }
 
 
@@ -64,7 +73,7 @@ export class ElectronFileExplorerService extends AbstractElectronService {
   }
 
 
-  async registerSftpSession(id: string, sshProfile: RemoteTerminalProfile, proxyId?: string) {
+  async registerSftpSession(id: string, sshProfile: RemoteTerminalProfile, proxyId?: string, profile?: Profile, trustOnce?: unknown) {
     if (!id || !sshProfile) {
       this.log({ level: 'error', message: "Invalid configuration" });
       return;
@@ -80,7 +89,15 @@ export class ElectronFileExplorerService extends AbstractElectronService {
     if (!resolveSecretToConfig(sshConfig, sshProfile, this.secretStorage, m => this.log(m))) {
       return;
     }
-    await this.ipc.invoke(SESSION_SFTP_REGISTER, { id: id, config: sshConfig, proxyId: proxyId });
+    await this.ipc.invoke(SESSION_SFTP_REGISTER, {
+      id: id,
+      config: sshConfig,
+      proxyId: proxyId,
+      profileId: profile?.id || null,
+      profileName: profile?.name || null,
+      path: sshProfile.initPath || null,
+      trustOnce: trustOnce ?? null,
+    });
   }
 
   async registerSambaSession(id: string, sambaProfile: SambaProfile, proxyId?: string) {

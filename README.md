@@ -2,11 +2,12 @@
 
 Tauri 2 + Rust rewrite of YAET — **Yet Another Endpoint Toolkit** (v1 keeps its original **Yet Another Electron Terminal** name). No Electron, no Node runtime in the shipped app.
 
-Status: **M2 complete** — M0 shell, M1 core/cipher/keyring/import, and M2 execution lifecycle, policy/approval queue, audit and the 21-tool agent registry.
+Status: **M3 complete** — M0 shell, M1 core/cipher/keyring/import, M2 execution lifecycle/policy/audit/agent registry, and M3 SSH connector loop (PTY, exec/SFTP/SCP, port forwarding, proxies, host-key verification, recording).
 
 - Rewrite plan: [`docs/tauri-v2-rewrite-plan.md`](docs/tauri-v2-rewrite-plan.md)
 - M0 notes: [`docs/m0-spike.md`](docs/m0-spike.md)
 - M1 notes: [`docs/m1-verification.md`](docs/m1-verification.md)
+- M3 SSH parity: [`docs/m3-ssh-parity.md`](docs/m3-ssh-parity.md)
 
 ## Layout
 
@@ -19,7 +20,8 @@ crates/yaet-policy/       rules, matcher, grants, approvals, policy config
 crates/yaet-audit/        JSONL audit trail, redaction, truncation, retention
 crates/yaet-exec/         ingress → decision → approval → result lifecycle
 crates/yaet-tools/        21 agent tools, profile-only credential guard, local exec
-crates/yaet-connectors/   local PTY connector (portable-pty)
+crates/yaet-session/      asciinema v2 recording and session registry
+crates/yaet-connectors/   local PTY and SSH/SFTP/SOCKS5 connectors (portable-pty, russh)
 src-tauri/                Tauri shell: window, PTY commands, capabilities
 front/                    Angular 22 renderer + Tauri IPC bridge + xterm terminal
 docs/                     plan and spike notes
@@ -42,9 +44,15 @@ npm --prefix front install  # Angular dependencies
 npm run dev                 # Angular dev server + Tauri shell
 npm run build               # production build + platform bundles
 npm run front:build         # Angular only
+npm run check               # Rust check + Angular production build
+
+# Tests (layout: front unit next to .ts, Rust unit+integration in crates, e2e in front/e2e, Docker in integration/)
+npm run test:front          # Angular/Karma unit tests (headless Chrome)
+npm run test:rust           # cargo unit + integration tests (hermetic)
 npm run test:cipher-js      # JS side of cipher golden vectors
-npm run test:rust           # cargo test for all Rust crates
-npm run check               # pure-Rust check + Angular production build
+npm run test:integration:docker  # real sshd in Docker (integration/)
+npm run test:integration:host    # sshd on 127.0.0.1:2223, Rust tests on host
+npm run test:e2e            # WebdriverIO + tauri-driver against target/debug/yaet
 ```
 
 ## Environment

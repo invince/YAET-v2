@@ -529,3 +529,89 @@ async fn trust_once_matches_exact_host_key_without_writing_known_hosts() {
     assert!(kh.list().unwrap().is_empty());
     drop(dir);
 }
+
+
+#[tokio::test]
+async fn sftp_read_all_copy_recursive_delete_round_trip() {
+    let Some((_dir, _kh, conn)) = connect().await else {
+        return;
+    };
+    let conn = Arc::new(conn);
+    let sftp = conn.open_sftp().await.unwrap();
+    let base = format!("/home/{}/yaet-sftp-{}", std::env::var("YAET_IT_SSH_USER").unwrap_or_else(|_| "tester".into()), std::process::id());
+    sftp.create_dir(&base).await.unwrap();
+    let src = format!("{base}/src.txt");
+    sftp.write_file(&src, b"hello sftp copy", true).await.unwrap();
+    let bytes = sftp.read_all(&src, 1024).await.unwrap();
+    assert_eq!(bytes, b"hello sftp copy");
+    assert!(sftp.read_all(&src, 5).await.is_err(), "limit enforced");
+    let dst = format!("{base}/dst.txt");
+    sftp.copy_file(&src, &dst).await.unwrap();
+    assert_eq!(sftp.read_all(&dst, 1024).await.unwrap(), b"hello sftp copy");
+    sftp.create_dir(&format!("{base}/sub")).await.unwrap();
+    sftp.write_file(&format!("{base}/sub/nested.txt"), b"nested", true).await.unwrap();
+    sftp.remove_dir_recursive(&base).await.unwrap();
+    assert!(sftp.stat(&base).await.is_err(), "recursive delete removes tree");
+    sftp.close().await;
+    conn.close().await;
+}
+
+#[tokio::test]
+async fn socks5_forward_reaches_sshd_and_local_forward_counts_bytes() {
+    let Some((host, port, user, password)) = env() else {
+        return;
+    };
+    let (dir, kh) = temp_known_hosts();
+    let client = SshClient::new(config(&host, port, &user, &password), kh.clone());
+    let probe = client.probe_host_key().await.unwrap();
+    kh.add(&host, Some(port), &probe.key_type, &probe.base64, "").unwrap();
+    let conn = Arc::new(SshClient::new(config(&host, port, &user, &password), kh).connect().await.unwrap());
+    // direct-tcpip runs on the SSH server: the docker fixture publishes sshd
+    // on host 2222 but the container itself listens on 22.
+    let target_port: u32 = if host == "127.0.0.1" { 22 } else { port };
+    let socks = conn.start_socks5("127.0.0.1", 0).await.unwrap();
+    let socks_port = socks.local_addr.port();
+    let mut tcp = tokio::net::TcpStream::connect(("127.0.0.1", socks_port)).await.unwrap();
+    // greeting: version 5, 1 method, no auth
+    tcp.write_all(&[5, 1, 0]).await.unwrap();
+    let mut reply = [0u8; 2];
+    tcp.read_exact(&mut reply).await.unwrap();
+    assert_eq!(reply, [5, 0]);
+    // CONNECT to sshd via SOCKS5 (domain address type so host can be IP too)
+    let host_bytes = host.as_bytes();
+    let mut req = vec![5, 1, 0, 3, host_bytes.len() as u8];
+    req.extend_from_slice(host_bytes);
+    req.extend_from_slice(&(target_port as u16).to_be_bytes());
+    tcp.write_all(&req).await.unwrap();
+    let mut head = [0u8; 4];
+    tcp.read_exact(&mut head).await.unwrap();
+    assert_eq!(head[0], 5);
+    assert_eq!(head[1], 0, "SOCKS5 connect should succeed");
+    let mut rest = vec![0u8; if head[3] == 1 { 6 } else if head[3] == 4 { 18 } else { 1 + tcp.read_exact(&mut [0u8;0]).await.map(|_|0).unwrap_or(0) }];
+    // For IPv4 reply (ATYP=1) skip 4 addr + 2 port
+    if head[3] == 1 {
+        rest.resize(6, 0);
+    } else if head[3] == 4 {
+        rest.resize(18, 0);
+    }
+    if !rest.is_empty() {
+        tcp.read_exact(&mut rest).await.unwrap();
+    }
+    let mut banner = [0u8; 64];
+    let n = tokio::time::timeout(Duration::from_secs(5), tcp.read(&mut banner)).await.unwrap().unwrap();
+    assert!(String::from_utf8_lossy(&banner[..n]).contains("SSH-"));
+    drop(tcp);
+    socks.close();
+
+    // local forward with byte accounting
+    let forward = conn.forward_local("127.0.0.1", 0, &host, target_port).await.unwrap();
+    let local_port = forward.local_addr.port();
+    let mut local = tokio::net::TcpStream::connect(("127.0.0.1", local_port)).await.unwrap();
+    let mut f_banner = [0u8; 64];
+    let n2 = tokio::time::timeout(Duration::from_secs(5), local.read(&mut f_banner)).await.unwrap().unwrap();
+    assert!(String::from_utf8_lossy(&f_banner[..n2]).contains("SSH-"));
+    assert!(forward.bytes_down.load(std::sync::atomic::Ordering::Relaxed) > 0);
+    forward.close();
+    conn.close().await;
+    drop(dir);
+}

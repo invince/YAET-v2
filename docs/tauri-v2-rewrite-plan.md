@@ -68,7 +68,8 @@ YAET-v2/
 │  └─ yaet-session/            会话、录制（asciinema）、池与回收
 ├─ front/                      Angular 前端（从 v1 迁移）+ Tauri IPC 桥
 ├─ plugins/                    v2 外部插件示例
-├─ test/                       集成 / e2e / fixtures
+├─ integration/                Docker 集成环境 + fixtures + 跨 crate 集成测试
+├─ front/e2e/                 Tauri e2e (WebdriverIO + tauri-driver)
 └─ docs/
 ```
 
@@ -155,7 +156,7 @@ D6 说明：v1 的 RDP/VNC 后端插件只是 WebSocket/协议代理，实际解
 | M0 | 仓库骨架、Cargo workspace、Tauri 窗口、Angular 桥接、打包与更新器探针、WebView 兼容 spike（xterm/noVNC/IME/剪贴板） | 三平台能构建并运行本地 PTY + xterm；spike 结论记录到 docs |
 | M1 | `yaet-core`：原子配置存储、profile/proxy/tunnel/known_hosts、v1 导入器；`yaet-cipher` + `yaet-keyring` | 真实 v1 数据迁移通过；密文 golden vectors 全绿 |
 | M2 | `yaet-exec` + `yaet-policy` + approval queue + `yaet-audit` + 核心 agent 工具 | 三行/两行审计、fail-closed、deny 地板、profile-only 测试全绿 |
-| M3 | SSH 连接器闭环：PTY、exec、SFTP、SCP、端口转发、代理、known hosts、会话池/重连/录制 | SSH 功能对照表全过；Docker 集成测试（sshd）通过 |
+| M3 | SSH 连接器闭环：PTY、exec、SFTP、SCP、端口转发、代理、known hosts、会话池/重连/录制 | **已完成**。SSH 功能对照表见 `docs/m3-ssh-parity.md`；Docker 集成测试（sshd）通过 |
 | M4 | `yaet-surfaces`：MCP / ACP / CLI 原生实现；AI chat 与 provider 接入 | v1 的 MCP/ACP 客户端可指向 v2；stdio 行为测试通过 |
 | M5 | Telnet、串口、FTP、Samba、WinRM + 文件浏览器组件 | 每类连接器有集成/演示路径；Samba/WinRM 风险已关闭 |
 | M6 | RDP、VNC 远程桌面：Rust 后端协议/解码 + 前端 canvas 渲染（连接/输入/剪贴板/缩放） | 与 v1 远程桌面体验对齐；VNC 编码覆盖与延迟达标（否则记录退回前端渲染的例外） |
@@ -210,4 +211,4 @@ D6 说明：v1 的 RDP/VNC 后端插件只是 WebSocket/协议代理，实际解
 - 连接器实现：`plugins/*/backend`
 - 安全语义与测试：`back/src/runtime/boundary.spec.js`、`runtime/policy/*.spec.js`、`runtime/execution/*.spec.js`、`runtime/core/plugin*.spec.js`
 - 文档：`docs/execution-lifecycle.md`、`AI-Integration.md`、`docs/plugin-development.md`、`docs/headless-cli.md`、`AGENTS.md`
-- 集成环境：`test/integration/docker-compose*.yml`
+- 集成环境：`integration/docker-compose*.yml`

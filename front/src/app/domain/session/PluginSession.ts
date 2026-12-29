@@ -87,6 +87,8 @@ export class PluginSession extends Session {
         return;
       }
 
+      const profileData = this.profileData || {};
+      const embeddedSsh = this.profile?.getProfile?.('SSH_TERMINAL') || {};
       const data: any = {
         id: this.id,
         // v2 bridge: Rust resolves the SSH connection from the saved profile
@@ -95,6 +97,11 @@ export class PluginSession extends Session {
         profileId: this.profile?.id || null,
         profileName: this.profile?.name || null,
         config,
+        // File-explorer profiles reuse SSH config fields under their own
+        // profileData key; the Rust side needs host/port/initPath for them.
+        host: profileData.host ?? embeddedSsh.host ?? null,
+        port: profileData.port ?? embeddedSsh.port ?? null,
+        path: profileData.initPath ?? embeddedSsh.initPath ?? null,
       };
       // Forward the UI-captured pty size so the backend shell starts
       // with the real geometry instead of the 80x24 default.

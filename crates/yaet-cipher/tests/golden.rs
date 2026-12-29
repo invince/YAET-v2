@@ -5,7 +5,7 @@ use yaet_cipher::{
 };
 
 fn fixture() -> Value {
-    let raw = include_str!("../../../test/fixtures/cipher/golden.json");
+    let raw = include_str!("../../../integration/fixtures/cipher/golden.json");
     serde_json::from_str(raw).expect("golden fixture is valid JSON")
 }
 

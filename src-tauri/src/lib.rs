@@ -1,16 +1,26 @@
+pub mod file_explorer;
+pub mod support;
+pub mod tunnels;
+
 use std::collections::HashMap;
 use std::io::Read;
-use std::sync::Mutex;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use std::thread;
+use std::time::Duration;
 
 use base64::Engine;
 use serde::Serialize;
 use tauri::ipc::Channel;
-use tauri::{AppHandle, Manager, State};
-use yaet_connectors::{LocalPty, PtyOptions, SshClient, SshConfig, SshError, SshPty, SshPtyEvent, SshPtyOptions, TrustedHostKey};
+use tauri::{AppHandle, Emitter, Manager, State};
+use yaet_connectors::{LocalPty, PtyOptions, SshClient, SshConfig, SshConnection, SshError, SshPty, SshPtyEvent, SshPtyOptions, TrustedHostKey};
 use yaet_keyring::resolve_master_key;
 use yaet_tools::{resolve_ssh_profile_by_ref, ToolContext};
 use yaet_core::{KnownHosts, YaetEnv};
+use yaet_session::SessionRecorderRegistry;
+use serde_json::{json, Value};
 
 #[derive(Default)]
 struct PtyState {
@@ -19,11 +29,34 @@ struct PtyState {
 
 struct PtyEntry {
     kind: PtyKind,
+    connection: Option<Arc<SshConnection>>,
+    metrics: Mutex<MetricsCpuState>,
+}
+
+#[derive(Default)]
+struct MetricsCpuState {
+    last: Option<(u64, u64)>,
 }
 
 enum PtyKind {
     Local(Mutex<LocalPty>),
     Ssh(SshPty),
+}
+
+struct RecorderState {
+    registry: Arc<SessionRecorderRegistry>,
+}
+
+struct LocalFileState {
+    watchers: Mutex<HashMap<String, Arc<AtomicBool>>>,
+}
+
+impl Default for LocalFileState {
+    fn default() -> Self {
+        Self {
+            watchers: Mutex::new(HashMap::new()),
+        }
+    }
 }
 
 #[derive(Clone, Serialize)]
@@ -50,7 +83,7 @@ struct HostKeyDetails {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-struct SshCommandError {
+pub struct SshCommandError {
     code: String,
     message: String,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -58,7 +91,7 @@ struct SshCommandError {
 }
 
 impl SshCommandError {
-    fn plain(code: impl Into<String>, message: impl Into<String>) -> Self {
+    pub fn plain(code: impl Into<String>, message: impl Into<String>) -> Self {
         Self {
             code: code.into(),
             message: message.into(),
@@ -66,7 +99,7 @@ impl SshCommandError {
         }
     }
 
-    fn from_ssh(err: SshError) -> Self {
+    pub fn from_ssh(err: SshError) -> Self {
         let details = err.details.as_ref().map(|failure| HostKeyDetails {
             status: failure.status.as_str().to_string(),
             leg: failure.leg.clone(),
@@ -88,7 +121,7 @@ impl SshCommandError {
 
 #[derive(serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct TrustOnceInput {
+pub struct TrustOnceInput {
     host: Option<String>,
     port: Option<u32>,
     key_type: String,
@@ -396,6 +429,86 @@ fn known_hosts_remove(
 }
 
 #[tauri::command]
+async fn known_hosts_import() -> Result<serde_json::Value, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        let picked = pick_file("Import OpenSSH known_hosts");
+        let Some(path) = picked else {
+            return Ok(serde_json::json!({"added": 0, "skipped": 0, "file": null}));
+        };
+        let hosts = KnownHosts::new(yaet_core::app_config_path());
+        let counts = hosts
+            .import_open_ssh(Path::new(&path))
+            .map_err(|e| e.to_string())?;
+        Ok(serde_json::json!({
+            "added": counts.added,
+            "skipped": counts.skipped,
+            "file": path,
+        }))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+fn pick_file(title: &str) -> Option<String> {
+    #[cfg(target_os = "linux")]
+    {
+        for (program, args) in [
+            ("zenity", vec!["--file-selection", &format!("--title={title}")]),
+            ("kdialog", vec!["--getopenfilename", ".", title]),
+        ] {
+            if let Ok(output) = Command::new(program).args(&args).output() {
+                if output.status.success() {
+                    let path = String::from_utf8_lossy(&output.stdout).trim().to_string();
+                    if !path.is_empty() {
+                        return Some(path);
+                    }
+                }
+                return None;
+            }
+        }
+        None
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let script = format!(
+            "POSIX path of (choose file with prompt \"{}\" default location \"\")",
+            title.replace('"', "")
+        );
+        let output = Command::new("osascript").args(["-e", &script]).output().ok()?;
+        if output.status.success() {
+            let path = String::from_utf8_lossy(&output.stdout).trim().to_string();
+            if !path.is_empty() {
+                return Some(path);
+            }
+        }
+        None
+    }
+    #[cfg(target_os = "windows")]
+    {
+        let output = Command::new("powershell")
+            .args([
+                "-NoProfile",
+                "-Command",
+                "Add-Type -AssemblyName System.Windows.Forms; $d = New-Object System.Windows.Forms.OpenFileDialog; if ($d.ShowDialog() -eq 'OK') { $d.FileName }",
+            ])
+            .output()
+            .ok()?;
+        if output.status.success() {
+            let path = String::from_utf8_lossy(&output.stdout).trim().to_string();
+            if !path.is_empty() {
+                return Some(path);
+            }
+        }
+        None
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
+    {
+        let _ = title;
+        None
+    }
+}
+
+#[tauri::command]
 fn profiles_list_ssh() -> Result<Vec<SshProfileInfo>, String> {
     let env = YaetEnv::detect();
     let keyring = yaet_keyring::Keyring::new(yaet_core::app_config_path(), env);
@@ -428,6 +541,7 @@ fn pty_open(
     cwd: Option<String>,
     on_event: Channel<PtyEvent>,
     state: State<'_, PtyState>,
+    recorder: State<'_, RecorderState>,
     app: AppHandle,
 ) -> Result<(), String> {
     if state
@@ -460,12 +574,15 @@ fn pty_open(
             id.clone(),
             PtyEntry {
                 kind: PtyKind::Local(Mutex::new(pty)),
+                connection: None,
+                metrics: Mutex::new(MetricsCpuState::default()),
             },
         );
 
     let event_channel = on_event.clone();
     let exit_channel = on_event;
     let thread_id = id.clone();
+    let recorder_registry = Arc::clone(&recorder.registry);
     thread::spawn(move || {
         let mut reader = reader;
         let mut child = child;
@@ -474,6 +591,8 @@ fn pty_open(
             match reader.read(&mut buf) {
                 Ok(0) => break,
                 Ok(n) => {
+                    let text = String::from_utf8_lossy(&buf[..n]);
+                    recorder_registry.output(&thread_id, &text);
                     let data = base64::engine::general_purpose::STANDARD.encode(&buf[..n]);
                     if event_channel.send(PtyEvent::Data { data }).is_err() {
                         break;
@@ -506,7 +625,13 @@ fn pty_open(
 }
 
 #[tauri::command]
-fn pty_write(id: String, data: String, state: State<'_, PtyState>) -> Result<(), String> {
+fn pty_write(
+    id: String,
+    data: String,
+    state: State<'_, PtyState>,
+    recorder: State<'_, RecorderState>,
+) -> Result<(), String> {
+    recorder.registry.input(&id, &data);
     let sessions = state.sessions.lock().map_err(|_| "pty state poisoned".to_string())?;
     let entry = sessions.get(&id).ok_or_else(|| format!("pty session '{id}' not found"))?;
     match &entry.kind {
@@ -521,7 +646,14 @@ fn pty_write(id: String, data: String, state: State<'_, PtyState>) -> Result<(),
 }
 
 #[tauri::command]
-fn pty_resize(id: String, cols: u16, rows: u16, state: State<'_, PtyState>) -> Result<(), String> {
+fn pty_resize(
+    id: String,
+    cols: u16,
+    rows: u16,
+    state: State<'_, PtyState>,
+    recorder: State<'_, RecorderState>,
+) -> Result<(), String> {
+    recorder.registry.resize(&id, cols as u32, rows as u32);
     let sessions = state.sessions.lock().map_err(|_| "pty state poisoned".to_string())?;
     let entry = sessions.get(&id).ok_or_else(|| format!("pty session '{id}' not found"))?;
     match &entry.kind {
@@ -536,7 +668,12 @@ fn pty_resize(id: String, cols: u16, rows: u16, state: State<'_, PtyState>) -> R
 }
 
 #[tauri::command]
-fn pty_close(id: String, state: State<'_, PtyState>) -> Result<bool, String> {
+fn pty_close(
+    id: String,
+    state: State<'_, PtyState>,
+    recorder: State<'_, RecorderState>,
+) -> Result<bool, String> {
+    recorder.registry.stop(&id);
     let mut sessions = state
         .sessions
         .lock()
@@ -548,6 +685,9 @@ fn pty_close(id: String, state: State<'_, PtyState>) -> Result<bool, String> {
                     if let Ok(mut pty) = pty.lock() { pty.kill(); }
                 }
                 PtyKind::Ssh(pty) => pty.close(),
+            }
+            if let Some(connection) = entry.connection {
+                tauri::async_runtime::spawn(async move { connection.close().await; });
             }
             Ok(true)
         }
@@ -567,6 +707,7 @@ async fn ssh_pty_open(
     trust_once: Option<TrustOnceInput>,
     on_event: Channel<PtyEvent>,
     state: State<'_, PtyState>,
+    recorder: State<'_, RecorderState>,
     app: AppHandle,
 ) -> Result<(), SshCommandError> {
     if state
@@ -642,37 +783,509 @@ async fn ssh_pty_open(
         .sessions
         .lock()
         .map_err(|_| SshCommandError::plain("INTERNAL", "pty state poisoned"))?
-        .insert(id.clone(), PtyEntry { kind: PtyKind::Ssh(pty) });
+        .insert(
+            id.clone(),
+            PtyEntry {
+                kind: PtyKind::Ssh(pty),
+                connection: Some(Arc::clone(&connection)),
+                metrics: Mutex::new(MetricsCpuState::default()),
+            },
+        );
     let event_channel = on_event.clone();
     let exit_channel = on_event;
     let thread_id = id.clone();
+    let recorder_registry = Arc::clone(&recorder.registry);
     tauri::async_runtime::spawn(async move {
+        let mut exit_code: Option<u32> = None;
         while let Some(event) = rx.recv().await {
             match event {
                 SshPtyEvent::Data(data) => {
+                    let text = String::from_utf8_lossy(&data);
+                    recorder_registry.output(&thread_id, &text);
                     let data = base64::engine::general_purpose::STANDARD.encode(&data);
                     if event_channel.send(PtyEvent::Data { data }).is_err() {
                         break;
                     }
                 }
-                SshPtyEvent::Exit { exit_code, signal: _ } => {
-                    let _ = exit_channel.send(PtyEvent::Exit { code: exit_code });
+                SshPtyEvent::Exit { exit_code: code, signal: _ } => {
+                    exit_code = code;
                     break;
                 }
             }
         }
+        recorder_registry.stop(&thread_id);
+        let _ = exit_channel.send(PtyEvent::Exit { code: exit_code });
         if let Some(state) = app.try_state::<PtyState>() {
-            if let Ok(mut sessions) = state.sessions.lock() {
-                sessions.remove(&thread_id);
+            let connection = {
+                if let Ok(mut sessions) = state.sessions.lock() {
+                    sessions.remove(&thread_id).and_then(|entry| entry.connection)
+                } else {
+                    None
+                }
+            };
+            if let Some(connection) = connection {
+                connection.close().await;
             }
         }
     });
     Ok(())
 }
 
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct RecordStartResult {
+    recording: bool,
+    file: String,
+}
+
+fn recording_disabled() -> bool {
+    let Ok(Some(settings)) = yaet_core::ConfigStore::new(yaet_core::app_config_path()).load_json("settings.json") else {
+        return false;
+    };
+    settings
+        .get("terminal")
+        .and_then(|t| t.get("recordingEnabled"))
+        .and_then(|v| v.as_bool())
+        == Some(false)
+}
+
+#[tauri::command]
+fn session_record_start(
+    id: String,
+    cols: Option<u32>,
+    rows: Option<u32>,
+    title: Option<String>,
+    recorder: State<'_, RecorderState>,
+) -> Result<RecordStartResult, String> {
+    if id.is_empty() {
+        return Err("id is required".into());
+    }
+    if recording_disabled() {
+        return Err("RECORDING_DISABLED: Terminal recording is disabled in settings.".into());
+    }
+    let path = recorder
+        .registry
+        .start(&id, cols.unwrap_or(80).max(1), rows.unwrap_or(24).max(1), title.as_deref().unwrap_or(""))?;
+    let file = path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_else(|| path.to_string_lossy().into_owned());
+    Ok(RecordStartResult { recording: true, file })
+}
+
+#[tauri::command]
+fn session_record_stop(
+    id: String,
+    recorder: State<'_, RecorderState>,
+) -> Value {
+    let path = recorder.registry.stop(&id);
+    json!({
+        "recording": false,
+        "file": path.as_ref().and_then(|p| p.file_name()).map(|n| n.to_string_lossy().into_owned()),
+        "path": path.map(|p| p.to_string_lossy().into_owned()),
+    })
+}
+
+#[tauri::command]
+fn session_record_status(id: String, recorder: State<'_, RecorderState>) -> Value {
+    json!({ "recording": recorder.registry.is_recording(&id) })
+}
+
+#[tauri::command]
+fn get_api_token() -> String {
+    "tauri-bridge".into()
+}
+
+#[tauri::command]
+fn known_hosts_import_picked(file_path: String) -> Result<Value, String> {
+    let hosts = KnownHosts::new(yaet_core::app_config_path());
+    let counts = hosts
+        .import_open_ssh(Path::new(&file_path))
+        .map_err(|e| e.to_string())?;
+    Ok(json!({
+        "added": counts.added,
+        "skipped": counts.skipped,
+        "file": file_path,
+    }))
+}
+
+#[tauri::command]
+async fn file_explorer_register(
+    id: String,
+    profile_id: String,
+    trust_once: Option<TrustOnceInput>,
+    state: State<'_, file_explorer::FileExplorerState>,
+) -> Result<(), SshCommandError> {
+    file_explorer::register(&state, id, profile_id, trust_once).await
+}
+
+#[tauri::command]
+async fn file_explorer_close(
+    id: String,
+    state: State<'_, file_explorer::FileExplorerState>,
+) -> Result<bool, String> {
+    Ok(file_explorer::close(&state, &id).await)
+}
+
+#[tauri::command]
+async fn file_explorer_op(
+    id: String,
+    action: String,
+    path: String,
+    target_path: Option<String>,
+    name: Option<String>,
+    new_name: Option<String>,
+    names: Option<Vec<String>>,
+    items: Option<Vec<Value>>,
+    search_string: Option<String>,
+    case_sensitive: Option<bool>,
+    show_hidden_items: Option<bool>,
+    state: State<'_, file_explorer::FileExplorerState>,
+) -> Result<Value, String> {
+    let req = file_explorer::OpRequest {
+        action,
+        path,
+        target_path,
+        name,
+        new_name,
+        names: names.unwrap_or_default(),
+        items: items.unwrap_or_default(),
+        search_string,
+        case_sensitive: case_sensitive.unwrap_or(false),
+        show_hidden_items: show_hidden_items.unwrap_or(false),
+    };
+    file_explorer::op(&state, &id, req).await
+}
+
+#[tauri::command]
+async fn file_explorer_upload(
+    id: String,
+    path: String,
+    filename: String,
+    data_base64: String,
+    overwrite: Option<bool>,
+    state: State<'_, file_explorer::FileExplorerState>,
+) -> Result<Value, String> {
+    file_explorer::upload(&state, &id, &path, &filename, &data_base64, overwrite.unwrap_or(false)).await
+}
+
+#[tauri::command]
+async fn file_explorer_download(
+    id: String,
+    path: String,
+    names: Vec<String>,
+    state: State<'_, file_explorer::FileExplorerState>,
+) -> Result<Value, String> {
+    file_explorer::download(&state, &id, &path, &names).await
+}
+
+#[tauri::command]
+fn tunnels_list(state: State<'_, tunnels::TunnelState>) -> Vec<tunnels::TunnelSnapshot> {
+    tunnels::list(&state)
+}
+
+#[tauri::command]
+async fn tunnels_start(
+    tunnel_id: String,
+    state: State<'_, tunnels::TunnelState>,
+    app: AppHandle,
+) -> Result<tunnels::TunnelSnapshot, String> {
+    tunnels::start(&state, app, tunnel_id).await
+}
+
+#[tauri::command]
+async fn tunnels_stop(tunnel_id: String, state: State<'_, tunnels::TunnelState>) -> Result<bool, String> {
+    Ok(tunnels::stop(&state, tunnel_id).await)
+}
+
+#[tauri::command]
+async fn tunnels_stop_all(state: State<'_, tunnels::TunnelState>) -> Result<bool, String> {
+    Ok(tunnels::stop_all(&state).await)
+}
+
+#[tauri::command]
+fn tunnels_resolve_approval(
+    request_id: String,
+    approved: bool,
+    trust_source: Option<bool>,
+    state: State<'_, tunnels::TunnelState>,
+    app: AppHandle,
+) -> bool {
+    let handled = tunnels::resolve_approval(&state, request_id, approved, trust_source.unwrap_or(false));
+    if handled {
+        state_emit(&app, &state);
+    }
+    handled
+}
+
+fn state_emit(app: &AppHandle, state: &tunnels::TunnelState) {
+    let _ = app.emit(
+        &support::event_name("tunnels.status-changed"),
+        tunnels::list(state),
+    );
+}
+
+#[tauri::command]
+async fn ssh_metrics(
+    id: String,
+    state: State<'_, PtyState>,
+) -> Result<Value, String> {
+    let (connection, cpu_prev) = {
+        let sessions = state.sessions.lock().map_err(|_| "pty state poisoned".to_string())?;
+        let entry = sessions.get(&id).ok_or_else(|| format!("pty session '{id}' not found"))?;
+        let connection = entry
+            .connection
+            .clone()
+            .ok_or_else(|| "session is not an SSH session".to_string())?;
+        let prev = entry.metrics.lock().ok().and_then(|m| m.last);
+        (connection, prev)
+    };
+    let command = "awk '/^cpu /{print}' /proc/stat; awk '/^MemTotal:|^MemAvailable:|^MemFree:|^Buffers:|^Cached:/{print}' /proc/meminfo; df -P / 2>/dev/null | tail -n 1";
+    let output = connection
+        .exec_with(command, Duration::from_secs(5), 64 * 1024)
+        .await
+        .map_err(|e| format!("{}: {}", e.code, e.message))?;
+    let stdout = String::from_utf8_lossy(&output.stdout.data);
+    let mut cpu: Option<f64> = None;
+    let mut mem: Option<f64> = None;
+    let mut disk: Option<f64> = None;
+    let mut cpu_raw: Option<(u64, u64)> = None;
+    let mut mem_total: u64 = 0;
+    let mut mem_available: u64 = 0;
+    let mut mem_free: u64 = 0;
+    let mut mem_buffers: u64 = 0;
+    let mut mem_cached: u64 = 0;
+    let number = |line: &str| -> u64 {
+        line.split_whitespace()
+            .find_map(|part| part.parse::<u64>().ok())
+            .unwrap_or(0)
+    };
+    for line in stdout.lines() {
+        let trimmed = line.trim();
+        if trimmed.starts_with("cpu ") {
+            let nums: Vec<u64> = trimmed
+                .split_whitespace()
+                .skip(1)
+                .filter_map(|n| n.parse::<u64>().ok())
+                .collect();
+            if nums.len() >= 4 {
+                let idle = nums[3] + nums.get(4).copied().unwrap_or(0);
+                let total: u64 = nums.iter().take(8).sum();
+                if total > 0 {
+                    cpu_raw = Some((idle, total));
+                }
+            }
+        } else if trimmed.starts_with("MemTotal:") {
+            mem_total = number(trimmed);
+        } else if trimmed.starts_with("MemAvailable:") {
+            mem_available = number(trimmed);
+        } else if trimmed.starts_with("MemFree:") {
+            mem_free = number(trimmed);
+        } else if trimmed.starts_with("Buffers:") {
+            mem_buffers = number(trimmed);
+        } else if trimmed.starts_with("Cached:") {
+            mem_cached = number(trimmed);
+        }
+    }
+    if mem_total > 0 {
+        let avail = if mem_available > 0 {
+            mem_available
+        } else {
+            mem_free + mem_buffers + mem_cached
+        };
+        mem = Some((((mem_total.saturating_sub(avail)) as f64 / mem_total as f64) * 100.0).clamp(0.0, 100.0));
+    }
+    for line in stdout.lines() {
+        let parts: Vec<&str> = line.split_whitespace().collect();
+        if parts.len() >= 6 && parts[4].ends_with('%') {
+            let total_kb = parts[1].parse::<u64>().unwrap_or(0);
+            let used_kb = parts[2].parse::<u64>().unwrap_or(0);
+            if total_kb > 0 {
+                disk = Some(((used_kb as f64 / total_kb as f64) * 100.0).clamp(0.0, 100.0));
+                break;
+            }
+        }
+    }
+    if let Some((idle, total)) = cpu_raw {
+        if let Some((prev_idle, prev_total)) = cpu_prev {
+            let d_total = total.saturating_sub(prev_total);
+            let d_idle = idle.saturating_sub(prev_idle);
+            if d_total > 0 {
+                cpu = Some(((1.0 - d_idle as f64 / d_total as f64) * 100.0).clamp(0.0, 100.0));
+            }
+        }
+        if let Ok(sessions) = state.sessions.lock() {
+            if let Some(entry) = sessions.get(&id) {
+                if let Ok(mut m) = entry.metrics.lock() {
+                    m.last = Some((idle, total));
+                }
+            }
+        }
+    }
+    Ok(json!({ "ok": true, "metrics": { "cpu": cpu, "mem": mem, "disk": disk } }))
+}
+
+#[tauri::command]
+fn local_file_save_temp(
+    filename: String,
+    buffer: Vec<u8>,
+    folder: Option<String>,
+) -> Value {
+    let safe_folder = folder
+        .filter(|f| !f.is_empty() && f.len() <= 32 && f.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-'))
+        .unwrap_or_else(|| "misc".into());
+    let base_name = Path::new(&filename)
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    if base_name.is_empty() {
+        return json!({"success": false, "error": "Invalid filename"});
+    }
+    let temp_root = std::env::temp_dir().join("yaet").join(&safe_folder);
+    if let Err(err) = std::fs::create_dir_all(&temp_root) {
+        return json!({"success": false, "error": err.to_string()});
+    }
+    let target = temp_root.join(&base_name);
+    match std::fs::write(&target, &buffer) {
+        Ok(()) => json!({"success": true, "path": target.to_string_lossy()}),
+        Err(err) => json!({"success": false, "error": err.to_string()}),
+    }
+}
+
+#[tauri::command]
+fn local_file_open(file_path: String) -> Value {
+    let path = PathBuf::from(&file_path);
+    if !path.exists() {
+        return json!({"success": false, "error": "File not found"});
+    }
+    if let Some(ext) = path.extension().and_then(|e| e.to_str()).map(|e| e.to_lowercase()) {
+        if matches!(ext.as_str(), "exe" | "bat" | "cmd" | "com" | "msi" | "lnk" | "ps1" | "vbs" | "jar" | "app") {
+            return json!({"success": false, "error": "Refused to open executable file type"});
+        }
+    }
+    #[cfg(target_os = "linux")]
+    let result = {
+        let _ = &file_path;
+        let mut cmd = Command::new("xdg-open");
+        cmd.arg(&path);
+        cmd.stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null());
+        cmd.spawn().map(|_| ()).map_err(|e| e.to_string())
+    };
+    #[cfg(target_os = "macos")]
+    let result = Command::new("open").arg(&path).spawn().map(|_| ()).map_err(|e| e.to_string());
+    #[cfg(target_os = "windows")]
+    let result = Command::new("rundll32").args(["url.dll,FileProtocolHandler"]).arg(&path).spawn().map(|_| ()).map_err(|e| e.to_string());
+    match result {
+        Ok(()) => json!({"success": true}),
+        Err(err) => json!({"success": false, "error": err}),
+    }
+}
+
+#[tauri::command]
+fn local_file_read(file_path: String) -> Value {
+    let path = PathBuf::from(&file_path);
+    match std::fs::metadata(&path) {
+        Ok(meta) if !meta.is_file() => json!({"success": false, "error": "Not a file"}),
+        Ok(meta) if meta.len() > 2 * 1024 * 1024 => json!({
+            "success": false,
+            "error": format!("File too large ({} bytes > {})", meta.len(), 2 * 1024 * 1024)
+        }),
+        Ok(_) => match std::fs::read_to_string(&path) {
+            Ok(content) => json!({"success": true, "content": content}),
+            Err(err) => json!({"success": false, "error": err.to_string()}),
+        },
+        Err(err) => json!({"success": false, "error": err.to_string()}),
+    }
+}
+
+#[tauri::command]
+fn local_file_watch(
+    file_path: String,
+    state: State<'_, LocalFileState>,
+    app: AppHandle,
+) -> Value {
+    let mut watchers = match state.watchers.lock() {
+        Ok(w) => w,
+        Err(_) => return json!({"success": false, "error": "watcher state poisoned"}),
+    };
+    if watchers.contains_key(&file_path) {
+        return json!({"success": true});
+    }
+    if watchers.len() >= 20 {
+        if let Some(oldest) = watchers.keys().next().cloned() {
+            if let Some(flag) = watchers.remove(&oldest) {
+                flag.store(false, Ordering::Relaxed);
+            }
+        }
+    }
+    let flag = Arc::new(AtomicBool::new(true));
+    watchers.insert(file_path.clone(), Arc::clone(&flag));
+    drop(watchers);
+    let path = PathBuf::from(&file_path);
+    let mut last_signature: Option<(u64, Option<std::time::SystemTime>)> = None;
+    tauri::async_runtime::spawn(async move {
+        while flag.load(Ordering::Relaxed) {
+            std::thread::sleep(Duration::from_millis(700));
+            if !flag.load(Ordering::Relaxed) {
+                break;
+            }
+            let Ok(meta) = std::fs::metadata(&path) else {
+                continue;
+            };
+            let signature = (meta.len(), meta.modified().ok());
+            if let Some(previous) = last_signature {
+                if previous != signature {
+                    let _ = app.emit(&support::event_name("local-file.changed"), file_path.clone());
+                }
+            }
+            last_signature = Some(signature);
+        }
+    });
+    json!({"success": true})
+}
+
+#[tauri::command]
+fn local_file_unwatch(file_path: String, state: State<'_, LocalFileState>) -> Value {
+    if let Ok(mut watchers) = state.watchers.lock() {
+        if let Some(flag) = watchers.remove(&file_path) {
+            flag.store(false, Ordering::Relaxed);
+        }
+    }
+    json!({"success": true})
+}
+
+#[tauri::command]
+fn open_native_url(url: String) -> Result<(), String> {
+    #[cfg(target_os = "linux")]
+    {
+        Command::new("xdg-open").arg(&url).spawn().map_err(|e| e.to_string())?;
+    }
+    #[cfg(target_os = "macos")]
+    {
+        Command::new("open").arg(&url).spawn().map_err(|e| e.to_string())?;
+    }
+    #[cfg(target_os = "windows")]
+    {
+        Command::new("rundll32").args(["url.dll,FileProtocolHandler", &url]).spawn().map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
 pub fn run() {
+    let recorder = RecorderState {
+        registry: Arc::new(SessionRecorderRegistry::new(
+            yaet_core::app_config_path().join("recordings"),
+        )),
+    };
     tauri::Builder::default()
         .manage(PtyState::default())
+        .manage(recorder)
+        .manage(LocalFileState::default())
+        .manage(file_explorer::FileExplorerState::default())
+        .manage(tunnels::TunnelState::default())
         .invoke_handler(tauri::generate_handler![
             app_info,
             open_devtools,
@@ -693,7 +1306,30 @@ pub fn run() {
             ssh_pty_open,
             pty_write,
             pty_resize,
-            pty_close
+            pty_close,
+            session_record_start,
+            session_record_stop,
+            session_record_status,
+            get_api_token,
+            known_hosts_import,
+            known_hosts_import_picked,
+            file_explorer_register,
+            file_explorer_close,
+            file_explorer_op,
+            file_explorer_upload,
+            file_explorer_download,
+            tunnels_list,
+            tunnels_start,
+            tunnels_stop,
+            tunnels_stop_all,
+            tunnels_resolve_approval,
+            ssh_metrics,
+            local_file_save_temp,
+            local_file_open,
+            local_file_read,
+            local_file_watch,
+            local_file_unwatch,
+            open_native_url
         ])
         .run(tauri::generate_context!())
         .expect("error while running YAET");

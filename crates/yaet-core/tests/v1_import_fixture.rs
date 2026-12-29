@@ -14,7 +14,7 @@ const KEY: &str = "fixture-master-key";
 
 fn fixture_dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../test/fixtures/v1")
+        .join("../../integration/fixtures/v1")
         .canonicalize()
         .expect("v1 fixture directory exists")
 }

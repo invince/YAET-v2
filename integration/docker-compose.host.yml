@@ -1,0 +1,11 @@
+# Overlay for `npm run test:integration:host` — sshd published on loopback only
+# (127.0.0.1:2223; 2222 may be taken by a v1 fixture or another app) and the
+# test fixtures bind-mounted from /tmp so a host-side `cargo test` can read the
+# sshd host key and publish client public keys.
+services:
+  sshd:
+    ports:
+      - "127.0.0.1:2223:22"
+    volumes:
+      - /tmp/yaet-v2-it-host/keys:/keys
+      - /tmp/yaet-v2-it-host/authkeys:/authkeys

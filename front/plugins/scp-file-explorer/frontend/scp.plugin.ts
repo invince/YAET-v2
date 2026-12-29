@@ -2,6 +2,7 @@ import {Injector} from '@angular/core';
 import {PluginRegistryService} from '../../../src/app/plugin/services/plugin-registry.service';
 import {Profile, ProfileCategory} from '../../../src/app/domain/profile/Profile';
 import {TabService} from '../../../src/app/services/tab.service';
+import {HostKeyApprovalService} from '../../../src/app/services/host-key-approval.service';
 import {ScpService} from './services/scp.service';
 import {ScpSession} from './main/scp-session';
 import {
@@ -16,11 +17,12 @@ export function register(registry: PluginRegistryService, injector: Injector) {
 
   const tabService = injector.get(TabService);
   const scpService = injector.get(ScpService);
+  const hostKeyApproval = injector.get(HostKeyApprovalService);
 
   const bundledPlugin = registry.getBundledPlugin(SCP_FILE_EXPLORER);
   if (bundledPlugin) {
     bundledPlugin.sessionFactory = (profile: Profile, profileType: string) =>
-      new ScpSession(profile, profileType, tabService, scpService);
+      new ScpSession(profile, profileType, tabService, scpService, hostKeyApproval);
     bundledPlugin.formControlName = 'remoteTerminalProfileForm';
     bundledPlugin.profileField = 'SSH_TERMINAL';
   }

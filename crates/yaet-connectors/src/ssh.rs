@@ -2,8 +2,10 @@
 
 use std::collections::HashMap;
 use std::fmt;
+use std::future::Future;
 use std::net::SocketAddr;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::pin::Pin;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -185,12 +187,31 @@ pub fn build_sudo_command(command: &str, sudo_password: Option<&str>) -> String 
 
 type RemoteForwardTargets = Arc<Mutex<HashMap<u32, (String, u16)>>>;
 
+/// A single inbound connection on a remote (-R) forward that may need user
+/// approval before it is accepted (public binds such as 0.0.0.0).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RemoteForwardApproval {
+    pub connected_address: String,
+    pub connected_port: u32,
+    pub originator_address: String,
+    pub originator_port: u32,
+}
+
+/// Async approval callback for inbound remote-forward connections. Returning
+/// false rejects the channel (fail closed); callers own any timeout.
+pub type RemoteForwardApprover = Arc<
+    dyn Fn(RemoteForwardApproval) -> Pin<Box<dyn Future<Output = bool> + Send>>
+        + Send
+        + Sync,
+>;
+
 struct VerifyHandler {
     host: String,
     port: u32,
     known_hosts: KnownHosts,
     accept_any: bool,
     trust_once: Option<TrustedHostKey>,
+    remote_forward_approver: Option<RemoteForwardApprover>,
     outcome: Arc<Mutex<Option<HostKeyFailure>>>,
     presented: Arc<Mutex<Option<HostKeyFailure>>>,
     remote_forwards: RemoteForwardTargets,
@@ -254,10 +275,10 @@ impl client::Handler for VerifyHandler {
     async fn server_channel_open_forwarded_tcpip(
         &mut self,
         channel: Channel<Msg>,
-        _connected_address: &str,
+        connected_address: &str,
         connected_port: u32,
-        _originator_address: &str,
-        _originator_port: u32,
+        originator_address: &str,
+        originator_port: u32,
         reply: client::ChannelOpenHandle,
         _session: &mut client::Session,
     ) -> Result<(), Self::Error> {
@@ -272,6 +293,20 @@ impl client::Handler for VerifyHandler {
                 .await;
             return Ok(());
         };
+        if let Some(approver) = self.remote_forward_approver.clone() {
+            let request = RemoteForwardApproval {
+                connected_address: connected_address.to_string(),
+                connected_port,
+                originator_address: originator_address.to_string(),
+                originator_port,
+            };
+            if !approver(request).await {
+                let _ = reply
+                    .reject(russh::ChannelOpenFailure::AdministrativelyProhibited)
+                    .await;
+                return Ok(());
+            }
+        }
         reply.accept().await;
         tokio::spawn(async move {
             if let Ok(mut tcp) = tokio::net::TcpStream::connect((host.as_str(), port)).await {
@@ -289,6 +324,7 @@ pub struct SshClient {
     known_hosts: KnownHosts,
     connect_timeout: Duration,
     trust_once: Option<TrustedHostKey>,
+    remote_forward_approver: Option<RemoteForwardApprover>,
 }
 
 impl Default for SshProxyConfig {
@@ -509,6 +545,7 @@ impl SshClient {
             known_hosts,
             connect_timeout: DEFAULT_CONNECT_TIMEOUT,
             trust_once: None,
+            remote_forward_approver: None,
         }
     }
 
@@ -516,6 +553,13 @@ impl SshClient {
     /// "connect once" approval). Nothing is written to known_hosts.
     pub fn with_trust_once(mut self, trusted: TrustedHostKey) -> Self {
         self.trust_once = Some(trusted);
+        self
+    }
+
+    /// Install an async approval hook for inbound remote-forward (``-R``)
+    /// connections. Returning false rejects the channel.
+    pub fn with_remote_forward_approver(mut self, approver: RemoteForwardApprover) -> Self {
+        self.remote_forward_approver = Some(approver);
         self
     }
 
@@ -549,6 +593,7 @@ impl SshClient {
             known_hosts: self.known_hosts.clone(),
             accept_any,
             trust_once: self.trust_once.clone(),
+            remote_forward_approver: self.remote_forward_approver.clone(),
             outcome: outcome.clone(),
             presented: presented.clone(),
             remote_forwards: remote_forwards.clone(),
@@ -1071,6 +1116,10 @@ impl SshConnection {
             .map_err(|err| SshError::new("PORT_FORWARD_FAILED", err.to_string()))?;
         let connection = Arc::clone(self);
         let remote_host = remote_host.to_string();
+        let bytes_up = Arc::new(AtomicU64::new(0));
+        let bytes_down = Arc::new(AtomicU64::new(0));
+        let up_task = Arc::clone(&bytes_up);
+        let down_task = Arc::clone(&bytes_down);
         let task = tokio::spawn(async move {
             loop {
                 let Ok((mut tcp, peer)) = listener.accept().await else {
@@ -1078,6 +1127,8 @@ impl SshConnection {
                 };
                 let connection = Arc::clone(&connection);
                 let remote_host = remote_host.clone();
+                let bytes_up = Arc::clone(&up_task);
+                let bytes_down = Arc::clone(&down_task);
                 tokio::spawn(async move {
                     let Ok(channel) = connection
                         .handle
@@ -1092,11 +1143,54 @@ impl SshConnection {
                         return;
                     };
                     let mut stream = channel.into_stream();
-                    let _ = tokio::io::copy_bidirectional(&mut tcp, &mut stream).await;
+                    copy_bidirectional_counted(&mut tcp, &mut stream, &bytes_up, &bytes_down).await;
                 });
             }
         });
-        Ok(LocalPortForward { local_addr, task })
+        Ok(LocalPortForward {
+            local_addr,
+            task,
+            bytes_up,
+            bytes_down,
+        })
+    }
+
+    /// Start a local SOCKS5 CONNECT proxy backed by this SSH connection.
+    pub async fn start_socks5(
+        self: &Arc<Self>,
+        bind_host: &str,
+        bind_port: u16,
+    ) -> Result<Socks5Forward, SshError> {
+        let listener = TcpListener::bind((bind_host, bind_port))
+            .await
+            .map_err(|err| SshError::new("PORT_FORWARD_FAILED", err.to_string()))?;
+        let local_addr = listener
+            .local_addr()
+            .map_err(|err| SshError::new("PORT_FORWARD_FAILED", err.to_string()))?;
+        let connection = Arc::clone(self);
+        let bytes_up = Arc::new(AtomicU64::new(0));
+        let bytes_down = Arc::new(AtomicU64::new(0));
+        let up_task = Arc::clone(&bytes_up);
+        let down_task = Arc::clone(&bytes_down);
+        let task = tokio::spawn(async move {
+            loop {
+                let Ok((tcp, peer)) = listener.accept().await else {
+                    break;
+                };
+                let connection = Arc::clone(&connection);
+                let bytes_up = Arc::clone(&up_task);
+                let bytes_down = Arc::clone(&down_task);
+                tokio::spawn(async move {
+                    let _ = handle_socks5_client(connection, tcp, peer, bytes_up, bytes_down).await;
+                });
+            }
+        });
+        Ok(Socks5Forward {
+            local_addr,
+            task,
+            bytes_up,
+            bytes_down,
+        })
     }
 
     pub async fn forward_remote(
@@ -1138,6 +1232,8 @@ impl SshConnection {
 pub struct LocalPortForward {
     pub local_addr: SocketAddr,
     task: tokio::task::JoinHandle<()>,
+    pub bytes_up: Arc<AtomicU64>,
+    pub bytes_down: Arc<AtomicU64>,
 }
 
 impl LocalPortForward {
@@ -1150,6 +1246,97 @@ impl Drop for LocalPortForward {
     fn drop(&mut self) {
         self.task.abort();
     }
+}
+
+pub struct Socks5Forward {
+    pub local_addr: SocketAddr,
+    task: tokio::task::JoinHandle<()>,
+    pub bytes_up: Arc<AtomicU64>,
+    pub bytes_down: Arc<AtomicU64>,
+}
+
+impl Socks5Forward {
+    pub fn close(self) {
+        self.task.abort();
+    }
+}
+
+impl Drop for Socks5Forward {
+    fn drop(&mut self) {
+        self.task.abort();
+    }
+}
+
+async fn read_exact_socks<R: AsyncRead + Unpin>(reader: &mut R, buf: &mut [u8]) -> std::io::Result<()> {
+    reader.read_exact(buf).await?;
+    Ok(())
+}
+
+async fn handle_socks5_client(
+    connection: Arc<SshConnection>,
+    mut tcp: TcpStream,
+    peer: SocketAddr,
+    bytes_up: Arc<AtomicU64>,
+    bytes_down: Arc<AtomicU64>,
+) -> std::io::Result<()> {
+    let mut header = [0u8; 2];
+    read_exact_socks(&mut tcp, &mut header).await?;
+    if header[0] != 5 {
+        return Ok(());
+    }
+    let nmethods = header[1] as usize;
+    let mut methods = vec![0u8; nmethods];
+    if nmethods > 0 {
+        read_exact_socks(&mut tcp, &mut methods).await?;
+    }
+    tcp.write_all(&[5, 0]).await?;
+    let mut req = [0u8; 4];
+    read_exact_socks(&mut tcp, &mut req).await?;
+    if req[0] != 5 || req[1] != 1 {
+        let _ = tcp.write_all(&[5, 7, 0, 1, 0, 0, 0, 0, 0, 0]).await;
+        return Ok(());
+    }
+    let host = match req[3] {
+        1 => {
+            let mut addr = [0u8; 4];
+            read_exact_socks(&mut tcp, &mut addr).await?;
+            std::net::Ipv4Addr::from(addr).to_string()
+        }
+        3 => {
+            let mut len = [0u8; 1];
+            read_exact_socks(&mut tcp, &mut len).await?;
+            let mut name = vec![0u8; len[0] as usize];
+            read_exact_socks(&mut tcp, &mut name).await?;
+            String::from_utf8_lossy(&name).to_string()
+        }
+        4 => {
+            let mut addr = [0u8; 16];
+            read_exact_socks(&mut tcp, &mut addr).await?;
+            std::net::Ipv6Addr::from(addr).to_string()
+        }
+        _ => {
+            let _ = tcp.write_all(&[5, 8, 0, 1, 0, 0, 0, 0, 0, 0]).await;
+            return Ok(());
+        }
+    };
+    let mut port_bytes = [0u8; 2];
+    read_exact_socks(&mut tcp, &mut port_bytes).await?;
+    let port = u16::from_be_bytes(port_bytes) as u32;
+    let channel = match connection
+        .handle
+        .channel_open_direct_tcpip(host.clone(), port, peer.ip().to_string(), peer.port() as u32)
+        .await
+    {
+        Ok(channel) => channel,
+        Err(_) => {
+            let _ = tcp.write_all(&[5, 1, 0, 1, 0, 0, 0, 0, 0, 0]).await;
+            return Ok(());
+        }
+    };
+    tcp.write_all(&[5, 0, 0, 1, 0, 0, 0, 0, 0, 0]).await?;
+    let mut stream = channel.into_stream();
+    copy_bidirectional_counted(&mut tcp, &mut stream, &bytes_up, &bytes_down).await;
+    Ok(())
 }
 
 pub struct RemotePortForward {
@@ -1184,6 +1371,16 @@ impl RemoteMetadata {
 pub struct RemoteEntry {
     pub name: String,
     pub metadata: RemoteMetadata,
+}
+
+/// Join a remote directory and a child name using POSIX separators.
+pub fn join_remote_path(dir: &str, name: &str) -> String {
+    let name = name.trim_matches('/');
+    if dir.is_empty() || dir == "/" {
+        format!("/{name}")
+    } else {
+        format!("{}/{}", dir.trim_end_matches('/'), name)
+    }
 }
 
 pub struct SftpClient {
@@ -1277,11 +1474,89 @@ impl SftpClient {
         Ok(())
     }
 
+    pub async fn copy_file(&self, source: &str, target: &str) -> Result<(), SshError> {
+        let mut src = self
+            .session
+            .open(source)
+            .await
+            .map_err(|err| Self::map(err, "open source"))?;
+        let flags = OpenFlags::CREATE | OpenFlags::TRUNCATE | OpenFlags::WRITE;
+        let mut dst = self
+            .session
+            .open_with_flags(target, flags)
+            .await
+            .map_err(|err| Self::map(err, "open target"))?;
+        let mut buffer = vec![0u8; 64 * 1024];
+        loop {
+            let read = src
+                .read(&mut buffer)
+                .await
+                .map_err(|err| Self::map(err, "read source"))?;
+            if read == 0 {
+                break;
+            }
+            dst.write_all(&buffer[..read])
+                .await
+                .map_err(|err| Self::map(err, "write target"))?;
+        }
+        dst.flush().await.map_err(|err| Self::map(err, "flush"))?;
+        let _ = src.close().await;
+        let _ = dst.close().await;
+        Ok(())
+    }
+
     pub async fn remove_file(&self, path: &str) -> Result<(), SshError> {
         self.session
             .remove_file(path)
             .await
             .map_err(|err| Self::map(err, "remove"))
+    }
+
+    /// Read a whole remote file, refusing payloads above `max_bytes`.
+    pub async fn read_all(&self, path: &str, max_bytes: usize) -> Result<Vec<u8>, SshError> {
+        let mut file = self
+            .session
+            .open(path)
+            .await
+            .map_err(|err| Self::map(err, "open"))?;
+        let mut buffer = Vec::new();
+        let mut chunk = vec![0u8; 64 * 1024];
+        loop {
+            let read = file
+                .read(&mut chunk)
+                .await
+                .map_err(|err| Self::map(err, "read"))?;
+            if read == 0 {
+                break;
+            }
+            if buffer.len().saturating_add(read) > max_bytes {
+                let _ = file.close().await;
+                return Err(SshError::new(
+                    "SFTP_FILE_TOO_LARGE",
+                    format!("remote file '{path}' exceeds the {max_bytes} byte limit"),
+                ));
+            }
+            buffer.extend_from_slice(&chunk[..read]);
+        }
+        let _ = file.close().await;
+        Ok(buffer)
+    }
+
+    /// Remove a remote directory and everything below it.
+    pub async fn remove_dir_recursive(&self, path: &str) -> Result<(), SshError> {
+        let entries = self.list_dir(path).await?;
+        for entry in entries {
+            let child = join_remote_path(path, &entry.name);
+            if entry.metadata.is_directory {
+                Box::pin(self.remove_dir_recursive(&child)).await?;
+            } else {
+                self.remove_file(&child).await?;
+            }
+        }
+        self.session
+            .remove_dir(path)
+            .await
+            .map_err(|err| Self::map(err, "rmdir"))
     }
 
     pub async fn rename(&self, source: &str, target: &str) -> Result<(), SshError> {
@@ -1310,6 +1585,53 @@ impl SftpClient {
     pub async fn close(&self) {
         let _ = self.session.close().await;
     }
+}
+
+
+async fn copy_bidirectional_counted<A, B>(
+    a: &mut A,
+    b: &mut B,
+    bytes_up: &Arc<AtomicU64>,
+    bytes_down: &Arc<AtomicU64>,
+) where
+    A: AsyncRead + AsyncWrite + Unpin,
+    B: AsyncRead + AsyncWrite + Unpin,
+{
+    let (mut a_read, mut a_write) = tokio::io::split(a);
+    let (mut b_read, mut b_write) = tokio::io::split(b);
+    let up = Arc::clone(bytes_up);
+    let down = Arc::clone(bytes_down);
+    let a_to_b = async move {
+        let mut buf = [0u8; 16 * 1024];
+        loop {
+            match a_read.read(&mut buf).await {
+                Ok(0) | Err(_) => break,
+                Ok(n) => {
+                    if b_write.write_all(&buf[..n]).await.is_err() {
+                        break;
+                    }
+                    up.fetch_add(n as u64, Ordering::Relaxed);
+                }
+            }
+        }
+        let _ = b_write.shutdown().await;
+    };
+    let b_to_a = async move {
+        let mut buf = [0u8; 16 * 1024];
+        loop {
+            match b_read.read(&mut buf).await {
+                Ok(0) | Err(_) => break,
+                Ok(n) => {
+                    if a_write.write_all(&buf[..n]).await.is_err() {
+                        break;
+                    }
+                    down.fetch_add(n as u64, Ordering::Relaxed);
+                }
+            }
+        }
+        let _ = a_write.shutdown().await;
+    };
+    tokio::join!(a_to_b, b_to_a);
 }
 
 pub fn default_exec_timeout() -> Duration {

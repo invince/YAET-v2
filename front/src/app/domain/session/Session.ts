@@ -10,6 +10,20 @@ export class Session {
    * size the pty correctly from the start (no resize race).
    */
   pendingTerminalSize?: { cols: number; rows: number };
+  /** Set by file-explorer sessions once backend registration has finished. */
+  ready?: Promise<void>;
+  private readyListeners: Array<() => void> = [];
+
+  /** Register a callback fired once the backend session is ready (retry-safe). */
+  onReady(listener: () => void): void {
+    this.readyListeners.push(listener);
+  }
+
+  protected notifyReady(): void {
+    for (const listener of this.readyListeners.splice(0)) {
+      try { listener(); } catch (e) { console.error('[session] ready listener failed', e); }
+    }
+  }
   constructor(public profile: Profile, public profileType: string, protected tabService: TabService) {
   }
 

@@ -4,7 +4,8 @@ use std::sync::Arc;
 use serde_json::{json, Map, Value};
 use yaet_cipher::decrypt_string;
 use yaet_connectors::{SshConfig, SshPool, SshProxyConfig};
-use yaet_core::{ConfigStore, Profile, ProfilesFile, ProxiesFile, Secret, SecretsFile, YaetEnv};
+use yaet_core::{ConfigStore, Profile, ProfilesFile, ProxiesFile, Secret, SecretsFile, TunnelsFile, YaetEnv};
+use yaet_core::{normalize_tunnel_rule, TunnelRule};
 use yaet_keyring::{resolve_master_key, Keyring};
 
 use crate::error::ToolError;
@@ -125,6 +126,11 @@ impl ToolContext {
     pub fn load_proxies(&self) -> Result<Vec<yaet_core::Proxy>, ToolError> {
         let data: ProxiesFile = self.decrypt_json("proxies.json")?;
         Ok(data.proxies)
+    }
+
+    pub fn load_tunnels(&self) -> Result<Vec<yaet_core::Tunnel>, ToolError> {
+        let data: TunnelsFile = self.decrypt_json("tunnels.json")?;
+        Ok(data.tunnels)
     }
 }
 
@@ -501,7 +507,7 @@ fn resolve_profile_proxy(
     if profile.proxy_id.trim().is_empty() {
         return Ok(None);
     }
-    let proxies = ctx.load_proxies().map_err(|err| {
+    resolve_proxy_by_id(ctx, &profile.proxy_id).map_err(|err| {
         ToolError::new(
             "PROXY_RESOLVE_FAILED",
             format!(
@@ -509,17 +515,33 @@ fn resolve_profile_proxy(
                 profile.name
             ),
         )
+    })
+}
+
+/// Resolve a proxy id from proxies.json (with its optional secret) into an
+/// ssh2-style proxy config. Public so non-agent callers (tunnels / GUI) can
+/// share the exact same validation as profile-based connections.
+pub fn resolve_proxy_by_id(
+    ctx: &ToolContext,
+    proxy_id: &str,
+) -> Result<Option<SshProxyConfig>, ToolError> {
+    let proxy_id = proxy_id.trim();
+    if proxy_id.is_empty() {
+        return Ok(None);
+    }
+    let proxies = ctx.load_proxies().map_err(|err| {
+        ToolError::new(
+            "PROXY_RESOLVE_FAILED",
+            format!("Failed to load proxies: {err}"),
+        )
     })?;
     let proxy = proxies
         .into_iter()
-        .find(|p| p.id == profile.proxy_id)
+        .find(|p| p.id == proxy_id)
         .ok_or_else(|| {
             ToolError::new(
                 "PROXY_NOT_FOUND",
-                format!(
-                    "Proxy '{}' configured for profile '{}' was not found",
-                    profile.proxy_id, profile.name
-                ),
+                format!("Proxy '{proxy_id}' was not found"),
             )
         })?;
     if proxy.host.trim().is_empty() {
@@ -549,6 +571,159 @@ fn resolve_profile_proxy(
         username,
         password,
     }))
+}
+
+#[derive(Debug, Clone)]
+pub struct ResolvedTunnel {
+    pub tunnel_id: String,
+    pub tunnel_name: String,
+    pub profile_id: String,
+    pub profile_name: String,
+    pub rule: TunnelRule,
+    pub ssh_config: SshConfig,
+}
+
+/// Resolve a saved tunnel (re-reading the encrypted tunnels file server-side)
+/// into a validated forwarding rule and a ready SSH config. Mirrors v1
+/// RuntimeAPI.resolveTunnel: only the tunnel id crosses the IPC boundary.
+pub fn resolve_tunnel_by_id(
+    tunnel_id: &str,
+    ctx: &ToolContext,
+) -> Result<ResolvedTunnel, ToolError> {
+    let tunnels = ctx.load_tunnels()?;
+    let tunnel = tunnels
+        .into_iter()
+        .find(|t| t.id == tunnel_id)
+        .ok_or_else(|| ToolError::new("TUNNEL_NOT_FOUND", format!("Tunnel not found: {tunnel_id}")))?;
+    let raw = serde_json::to_value(&tunnel)
+        .map_err(|err| ToolError::new("TUNNEL_RESOLVE_FAILED", err.to_string()))?;
+    let rule = normalize_tunnel_rule(&raw)
+        .map_err(|err| ToolError::new("TUNNEL_INVALID", err.to_string()))?;
+    let label = format!("Tunnel '{}'", tunnel.name);
+    let conn = &tunnel.connection;
+    let mode = conn.mode.as_str();
+    let mut ssh_config;
+    let profile_id;
+    let profile_name;
+    if mode.is_empty() || mode == "profile" {
+        let pid = conn
+            .profile_id
+            .as_deref()
+            .filter(|s| !s.trim().is_empty())
+            .ok_or_else(|| {
+                ToolError::new("TUNNEL_INVALID", format!("{label} has no SSH profile selected"))
+            })?;
+        let profiles = ctx.load_profiles()?;
+        let profile = profiles
+            .iter()
+            .find(|p| p.id == pid)
+            .ok_or_else(|| ToolError::new("PROFILE_NOT_FOUND", format!("Profile not found: {pid}")))?;
+        if profile.profile_type != "SSH_TERMINAL" {
+            return Err(ToolError::new(
+                "TUNNEL_INVALID",
+                format!(
+                    "{label} needs an SSH profile (got {})",
+                    if profile.profile_type.is_empty() { "unknown type" } else { &profile.profile_type }
+                ),
+            ));
+        }
+        let resolved = resolve_ssh_profile_by_ref(pid, true, ctx)?;
+        profile_id = resolved.profile_id.clone();
+        profile_name = resolved.profile_name.clone();
+        ssh_config = SshConfig {
+            profile_id: resolved.profile_id,
+            host: resolved.host,
+            port: resolved.port,
+            username: resolved.username,
+            password: resolved.password,
+            private_key: resolved.private_key,
+            passphrase: resolved.passphrase,
+            profile_label: Some(resolved.profile_name),
+            proxy: resolved.proxy,
+            jumper: resolved.jumper,
+        };
+    } else if mode == "adhoc" {
+        if conn.host.as_deref().unwrap_or("").trim().is_empty() {
+            return Err(ToolError::new("TUNNEL_INVALID", format!("{label} has no host configured")));
+        }
+        let host = conn.host.clone().unwrap_or_default();
+        let port = conn.port.filter(|p| *p > 0).unwrap_or(22);
+        let mut username = String::new();
+        let mut password = None;
+        let mut private_key = None;
+        let mut passphrase = None;
+        if conn.auth_type.as_deref() == Some("secret") {
+            let secret_id = conn.secret_id.as_deref().ok_or_else(|| {
+                ToolError::new("TUNNEL_INVALID", format!("{label} has no secret selected"))
+            })?;
+            let secrets = ctx.load_secrets()?;
+            let secret = secrets.into_iter().find(|s| s.id == secret_id).ok_or_else(|| {
+                ToolError::new("SECRET_NOT_FOUND", format!("Secret not found: {secret_id}"))
+            })?;
+            username = secret.login.clone();
+            match secret.secret_type.to_ascii_lowercase().as_str() {
+                "login_password" => {
+                    password = Some(secret.password.clone());
+                }
+                "ssh_key" => {
+                    private_key = Some(secret.key.replace("\\n", "\n"));
+                    if !secret.passphrase.is_empty() {
+                        passphrase = Some(secret.passphrase.clone());
+                    }
+                }
+                "password_only" => {
+                    password = Some(secret.password.clone());
+                }
+                other => {
+                    return Err(ToolError::new(
+                        "TUNNEL_INVALID",
+                        format!("{label}: unsupported secret type '{other}'"),
+                    ));
+                }
+            }
+        } else {
+            if let Some(login) = conn.login.as_deref() {
+                if !login.is_empty() {
+                    username = login.to_string();
+                }
+            }
+            password = conn.password.clone().filter(|p| !p.is_empty());
+        }
+        let proxy = match conn.proxy_id.as_deref() {
+            Some(pid) if !pid.trim().is_empty() => resolve_proxy_by_id(ctx, pid)?,
+            _ => None,
+        };
+        ssh_config = SshConfig {
+            profile_id: String::new(),
+            host,
+            port,
+            username,
+            password,
+            private_key,
+            passphrase,
+            profile_label: Some(tunnel.name.clone()),
+            proxy,
+            jumper: None,
+        };
+        profile_id = String::new();
+        profile_name = String::new();
+    } else {
+        return Err(ToolError::new(
+            "TUNNEL_INVALID",
+            format!("{label} has unknown connection mode '{mode}'"),
+        ));
+    }
+    if ssh_config.profile_label.as_deref().unwrap_or("").is_empty() {
+        ssh_config.profile_label = Some(tunnel.name.clone());
+    }
+    Ok(ResolvedTunnel {
+        tunnel_id: tunnel.id.clone(),
+        tunnel_name: tunnel.name.clone(),
+        profile_id,
+        profile_name,
+        rule,
+        ssh_config,
+    })
 }
 
 fn resolve_profile_jumper(

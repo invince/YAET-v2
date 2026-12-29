@@ -1,14 +1,14 @@
 #!/usr/bin/env node
 'use strict';
 
-// Cross-language verification for test/fixtures/cipher/golden.json.
+// Cross-language verification for integration/fixtures/cipher/golden.json.
 // Rust tests decrypt the JS-generated vectors; this script decrypts the
 // Rust-generated vectors using Node's OpenSSL-backed crypto + crypto-js.
 
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const CryptoJS = require('crypto-js');
-const fixture = require('../test/fixtures/cipher/golden.json');
+const fixture = require('../integration/fixtures/cipher/golden.json');
 
 function fail(code, message) {
   const err = new Error(message);

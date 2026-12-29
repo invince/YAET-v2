@@ -148,6 +148,10 @@ impl LocalPty {
             .map_err(|e| PtyError::Resize(e.to_string()))
     }
 
+    pub fn size(&self) -> Result<(u16, u16), PtyError> {
+        self.master.get_size().map(|s| (s.cols, s.rows)).map_err(|e| PtyError::Resize(e.to_string()))
+    }
+
     pub fn kill(&mut self) {
         let _ = self.killer.kill();
     }
@@ -171,88 +175,4 @@ fn resolve_shell(exec: Option<&str>) -> (String, Vec<String>) {
         }
     }
     ("/bin/bash".to_string(), Vec::new())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use std::io::Read;
-    use std::time::{Duration, Instant};
-
-    #[test]
-    fn spawns_shell_and_round_trips_input() {
-        if cfg!(windows) {
-            return;
-        }
-        let options = PtyOptions {
-            exec: Some("/bin/sh".into()),
-            cols: 80,
-            rows: 24,
-            ..Default::default()
-        };
-        let mut spawned = LocalPty::spawn(&options).expect("spawn pty");
-        let mut reader = spawned.reader;
-        let mut output = Vec::new();
-        let read_thread = std::thread::spawn(move || {
-            let mut chunk = [0u8; 1024];
-            loop {
-                match reader.read(&mut chunk) {
-                    Ok(0) | Err(_) => break,
-                    Ok(n) => output.extend_from_slice(&chunk[..n]),
-                }
-                if output.len() > 64 * 1024 {
-                    break;
-                }
-            }
-            output
-        });
-
-        std::thread::sleep(Duration::from_millis(100));
-        spawned
-            .pty
-            .write(b"printf 'yaet-pty-ok\\n'; exit 0\n")
-            .expect("write input");
-
-        let deadline = Instant::now() + Duration::from_secs(5);
-        let mut exit_code = None;
-        while Instant::now() < deadline {
-            if let Some(status) = spawned.child.try_wait().expect("try_wait") {
-                exit_code = Some(status.exit_code());
-                break;
-            }
-            std::thread::sleep(Duration::from_millis(25));
-        }
-        assert_eq!(exit_code, Some(0));
-
-        let bytes = join_with_timeout(read_thread, Duration::from_secs(5));
-        let text = String::from_utf8_lossy(&bytes);
-        assert!(text.contains("yaet-pty-ok"), "unexpected output: {text:?}");
-    }
-
-    fn join_with_timeout<T>(handle: std::thread::JoinHandle<T>, timeout: Duration) -> T {
-        let deadline = Instant::now() + timeout;
-        while !handle.is_finished() && Instant::now() < deadline {
-            std::thread::sleep(Duration::from_millis(10));
-        }
-        handle.join().expect("reader thread")
-    }
-
-    #[test]
-    fn resize_updates_pty_size() {
-        if cfg!(windows) {
-            return;
-        }
-        let options = PtyOptions {
-            exec: Some("/bin/sh".into()),
-            cols: 80,
-            rows: 24,
-            ..Default::default()
-        };
-        let mut spawned = LocalPty::spawn(&options).expect("spawn pty");
-        spawned.pty.resize(120, 40).expect("resize");
-        let size = spawned.pty.master.get_size().expect("get size");
-        assert_eq!(size.cols, 120);
-        assert_eq!(size.rows, 40);
-        spawned.pty.kill();
-    }
 }

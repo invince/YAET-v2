@@ -98,6 +98,7 @@ export class FileListComponent implements OnInit, OnDestroy {
     private destroy$ = new Subject<void>();
     private destroyed = false;
     private readSub?: Subscription;
+    private readySubscription: Promise<void> | null = null;
 
     // Column resizing
     isResizing = false;
@@ -126,7 +127,19 @@ export class FileListComponent implements OnInit, OnDestroy {
     ) { }
 
     ngOnInit(): void {
-        this.refresh();
+        // File explorer shells (SCP/SFTP) open the session asynchronously; wait
+        // for their register invoke before reading, otherwise the first list
+        // races the backend and fails with "session not found".
+        const ready = (this.session as any)?.ready;
+        if (ready && typeof ready.then === 'function') {
+            // Host-key approval retry completes after `ready` rejected, so the
+            // session fires notifyReady() instead of resolving the old promise.
+            this.session?.onReady?.(() => {
+                if (!this.destroyed) this.refresh();
+            });
+        } else {
+            this.refresh();
+        }
         this.fileChangeSub = this.localFileService.fileChanges$.pipe(takeUntil(this.destroy$)).subscribe(path => {
             this.handleLocalFileChange(path);
         });

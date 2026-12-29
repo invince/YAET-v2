@@ -6,7 +6,8 @@ pub mod tools;
 
 pub use context::{
     assert_profile_connection_args, find_profile_by_ref, list_ssh_profiles,
-    resolve_agent_profile_config, resolve_ssh_profile_by_ref, ResolvedSshConfig, ToolContext, FORBIDDEN_MANUAL_FIELDS,
+    resolve_agent_profile_config, resolve_proxy_by_id, resolve_ssh_profile_by_ref,
+    resolve_tunnel_by_id, ResolvedSshConfig, ResolvedTunnel, ToolContext, FORBIDDEN_MANUAL_FIELDS,
     MANUAL_CREDENTIALS_FORBIDDEN, MANUAL_CREDENTIALS_MESSAGE,
 };
 pub use error::ToolError;

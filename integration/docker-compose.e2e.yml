@@ -1,0 +1,6 @@
+# Overlay for e2e runs: publish sshd on loopback for the Tauri app on the host.
+# Loopback only — never expose a password-auth test server to the LAN.
+services:
+  sshd:
+    ports:
+      - "127.0.0.1:2223:22"

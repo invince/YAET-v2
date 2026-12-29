@@ -1,4 +1,5 @@
 import { Channel, invoke } from '@tauri-apps/api/core';
+import { listen } from '@tauri-apps/api/event';
 import pluginManifest from '../../../plugins/generated-plugin-manifest.json';
 
 /**
@@ -204,6 +205,11 @@ const CORE_INVOKE_CHANNELS = [
   'policy.set-builtin-decision',
   'policy.revoke-grant',
   'policy.revoke-grant-prefix',
+  'file-explorer.op',
+  'file-explorer.upload',
+  'file-explorer.download',
+  'file-explorer.close',
+  'file-explorer.register',
 ];
 
 const CORE_ON_CHANNELS = [
@@ -257,6 +263,11 @@ type Listener = (event: { sender: null }, data: any) => void;
 
 const listeners = new Map<string, Set<Listener>>();
 const ptyChannels = new Map<string, Channel<PtyEvent>>();
+
+// Tauri event names reject dots; the Rust side maps channel names the same way.
+function tauriEventName(channel: string): string {
+  return `yaet://${channel.replace(/\./g, '_')}`;
+}
 // Last host-key prompt per session, so a "connect once" retry can be matched
 // to the exact host/port/key the user just reviewed.
 const hostKeyPrompts = new Map<string, any>();
@@ -580,6 +591,22 @@ function compatSend(channel: string, data?: unknown): void {
         });
       break;
     }
+    case 'open-url': {
+      const url = String(payload['url'] ?? '');
+      if (url) void invoke('open_native_url', { url }).catch(() => undefined);
+      break;
+    }
+    case 'policy.approval-approved':
+    case 'policy.approval-rejected': {
+      const requestId = String(payload['requestId'] ?? '');
+      if (!requestId) return;
+      void invoke('tunnels_resolve_approval', {
+        requestId,
+        approved: channel === 'policy.approval-approved',
+        trustSource: Boolean(payload['trustSource']),
+      }).catch(() => undefined);
+      break;
+    }
     case 'log':
       return; // noisy, ignore for now
     default:
@@ -616,6 +643,128 @@ async function compatInvoke(channel: string, data?: unknown): Promise<unknown> {
       if (result?.ok) emit('masterkey-changed', null);
       return result;
     }
+    case 'session.record.start':
+      return await invoke('session_record_start', {
+        id: String(payload?.id ?? ''),
+        cols: payload?.cols == null ? null : Number(payload.cols),
+        rows: payload?.rows == null ? null : Number(payload.rows),
+        title: payload?.title == null ? null : String(payload.title),
+      });
+    case 'session.record.stop':
+      return await invoke('session_record_stop', { id: String(payload?.id ?? '') });
+    case 'session.record.status':
+      return await invoke('session_record_status', { id: String(payload?.id ?? '') });
+    case 'session.metrics.ssh':
+      return await invoke('ssh_metrics', { id: String(payload?.id ?? '') });
+    case 'session.fe.scp.register':
+    case 'session.fe.sftp.register': {
+      const id = String(payload?.id ?? '');
+      const profileId = String(payload?.profileId ?? payload?.config?.profileId ?? '');
+      if (!id || !profileId) throw new Error('file explorer registration requires id and profileId');
+      try {
+        await invoke('file_explorer_register', {
+          id,
+          profileId,
+          trustOnce: payload?.trustOnce ?? null,
+        });
+      } catch (err) {
+        const info = asBridgeError(err);
+        const details = info.details;
+        if ((info.code === 'HOST_KEY_UNKNOWN' || info.code === 'HOST_KEY_CHANGED') && details) {
+          const prompt = {
+            id,
+            status: details.status ?? (info.code === 'HOST_KEY_CHANGED' ? 'CHANGED' : 'UNKNOWN'),
+            leg: details.leg ?? 'target',
+            host: details.host ?? '',
+            port: details.port ?? 22,
+            keyType: details.keyType ?? details.key_type ?? '',
+            base64: details.base64 ?? '',
+            sha256: details.sha256 ?? '',
+            md5: details.md5 ?? '',
+            randomart: details.randomart ?? '',
+          };
+          hostKeyPrompts.set(id, prompt);
+          emit('ssh.hostkey.prompt', prompt);
+        }
+        throw err;
+      }
+      hostKeyPrompts.delete(id);
+      return null;
+    }
+    case 'file-explorer.op':
+      return await invoke('file_explorer_op', {
+        id: String(payload?.id ?? ''),
+        action: String(payload?.action ?? 'read'),
+        path: String(payload?.path ?? '/'),
+        targetPath: payload?.targetPath ?? null,
+        name: payload?.name ?? null,
+        newName: payload?.newName ?? null,
+        names: payload?.names ?? null,
+        items: payload?.items ?? payload?.data ?? null,
+        searchString: payload?.searchString ?? null,
+        caseSensitive: Boolean(payload?.caseSensitive),
+        showHiddenItems: Boolean(payload?.showHiddenItems),
+      });
+    case 'file-explorer.upload':
+      return await invoke('file_explorer_upload', {
+        id: String(payload?.id ?? ''),
+        path: String(payload?.path ?? '/'),
+        filename: String(payload?.filename ?? ''),
+        dataBase64: String(payload?.dataBase64 ?? ''),
+        overwrite: Boolean(payload?.overwrite),
+      });
+    case 'file-explorer.download':
+      return await invoke('file_explorer_download', {
+        id: String(payload?.id ?? ''),
+        path: String(payload?.path ?? '/'),
+        names: Array.isArray(payload?.names) ? payload.names.map(String) : [],
+      });
+    case 'file-explorer.close':
+      return await invoke('file_explorer_close', { id: String(payload?.id ?? '') });
+    case 'tunnels.list':
+      return await invoke('tunnels_list');
+    case 'tunnels.start':
+      return await invoke('tunnels_start', { tunnelId: String(payload?.tunnelId ?? '') });
+    case 'tunnels.stop':
+      return await invoke('tunnels_stop', { tunnelId: String(payload?.tunnelId ?? '') });
+    case 'tunnels.stop-all':
+      return await invoke('tunnels_stop_all');
+    case 'known-hosts.import':
+      return await invoke('known_hosts_import');
+    case 'get-api-token':
+      return await invoke<string>('get_api_token');
+    case 'local-file.save-temp': {
+      const buffer = payload?.buffer;
+      let bytes: number[] = [];
+      if (buffer instanceof ArrayBuffer) {
+        bytes = Array.from(new Uint8Array(buffer));
+      } else if (ArrayBuffer.isView(buffer)) {
+        bytes = Array.from(new Uint8Array(buffer.buffer, buffer.byteOffset, buffer.byteLength));
+      } else if (Array.isArray(buffer)) {
+        bytes = buffer;
+      }
+      return await invoke('local_file_save_temp', {
+        filename: String(payload?.filename ?? ''),
+        buffer: bytes,
+        folder: payload?.folder == null ? null : String(payload.folder),
+      });
+    }
+    case 'local-file.open':
+      return await invoke('local_file_open', {
+        filePath: typeof payload === 'string' ? payload : String(payload?.filePath ?? payload ?? ''),
+      });
+    case 'local-file.read':
+      return await invoke('local_file_read', {
+        filePath: typeof payload === 'string' ? payload : String(payload?.filePath ?? payload ?? ''),
+      });
+    case 'local-file.watch':
+      return await invoke('local_file_watch', {
+        filePath: typeof payload === 'string' ? payload : String(payload?.filePath ?? payload ?? ''),
+      });
+    case 'local-file.unwatch':
+      return await invoke('local_file_unwatch', {
+        filePath: typeof payload === 'string' ? payload : String(payload?.filePath ?? payload ?? ''),
+      });
     case 'crypto.encrypt':
       return await invoke<string>('crypto_encrypt', { plaintext: String(payload ?? '') });
     case 'crypto.decrypt':
@@ -633,8 +782,6 @@ async function compatInvoke(channel: string, data?: unknown): Promise<unknown> {
       return await invoke('config_get', { name: 'proxies' });
     case 'tunnels.reload':
       return await invoke('config_get', { name: 'tunnels' });
-    case 'tunnels.list':
-      return [];
     case 'known-hosts.list':
       return await invoke('known_hosts_list');
     case 'known-hosts.add':
@@ -650,8 +797,6 @@ async function compatInvoke(channel: string, data?: unknown): Promise<unknown> {
         port: payload?.port == null ? null : Number(payload.port),
         keyType: payload?.keyType ?? payload?.key_type ?? null,
       });
-    case 'known-hosts.import':
-      return { added: 0, skipped: 0, file: null };
     case 'policy.get':
       return { rules: [], grants: [] };
     case 'cipher.status':
@@ -770,5 +915,16 @@ export async function initTauriBridge(): Promise<YaetBridge> {
 
   window.electronAPI = electronAPI;
   window.yaet = bridge;
+
+  if (inTauri) {
+    for (const channel of CORE_ON_CHANNELS) {
+      const eventName = tauriEventName(channel);
+      void listen(eventName, (event) => {
+        emit(channel, (event as any).payload);
+      }).catch((err) => {
+        console.warn(`[yaet bridge] failed to listen for ${eventName}`, err);
+      });
+    }
+  }
   return bridge;
 }

@@ -32,11 +32,11 @@
 
 ## Fixtures
 
-- `test/fixtures/cipher/golden.json`: JS/CryptoJS + Rust vectors for legacy
+- `integration/fixtures/cipher/golden.json`: JS/CryptoJS + Rust vectors for legacy
   v0, v1 prefix, v2, rewrap, wrong key, tampered payload/key, malformed v2 and
   unknown version. Verified from both sides by
   `scripts/verify-cipher-fixtures.cjs` and Rust integration tests.
-- `test/fixtures/v1/`: synthetic v1 config dir containing locked plaintext
+- `integration/fixtures/v1/`: synthetic v1 config dir containing locked plaintext
   files, known_hosts preserving comments/hashed/malformed lines, and encrypted
   profiles (legacy v0), proxies/cloud (v1 prefix), secrets/tunnels (v2), plus
   `.keyring.json` with the production key `fixture-master-key`. Migration

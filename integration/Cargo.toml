@@ -1,0 +1,21 @@
+[package]
+name = "yaet-integration-tests"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+
+[dev-dependencies]
+base64 = "0.22"
+serde_json = "1"
+tempfile = "3"
+tokio = { version = "1", features = ["io-util", "macros", "net", "rt", "sync", "time"] }
+yaet-cipher = { path = "../crates/yaet-cipher" }
+yaet-core = { path = "../crates/yaet-core" }
+yaet-connectors = { path = "../crates/yaet-connectors" }
+yaet-tools = { path = "../crates/yaet-tools" }

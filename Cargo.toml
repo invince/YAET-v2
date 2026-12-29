@@ -10,7 +10,10 @@ members = [
   "crates/yaet-tools",
   "crates/yaet-session",
   "crates/yaet-connectors",
+  "crates/yaet-ai",
+  "crates/yaet-surfaces",
   "src-tauri",
+  "integration",
 ]
 
 [workspace.package]

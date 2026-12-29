@@ -3,6 +3,7 @@ import {RemoteTerminalProfile} from '../../../../src/app/domain/profile/RemoteTe
 import {ElectronFileExplorerService} from '../../../../src/app/services/electron/electron-file-explorer.service';
 import {NODE_EXPRESS_API_ROOT} from '../../../../src/app/services/electron/ElectronConstant';
 import {Session} from '../../../../src/app/domain/session/Session';
+import {Profile} from '../../../../src/app/domain/profile/Profile';
 
 @Injectable({
   providedIn: 'root'
@@ -26,8 +27,8 @@ export class SftpService {
     };
   }
 
-  async connect(id: string, sshProfile: RemoteTerminalProfile, proxyId?: string) {
-    return this.electron.registerSftpSession(id, sshProfile, proxyId);
+  async connect(id: string, sshProfile: RemoteTerminalProfile, proxyId?: string, profile?: Profile, trustOnce?: unknown) {
+    return this.electron.registerSftpSession(id, sshProfile, proxyId, profile, trustOnce);
   }
 
 }
