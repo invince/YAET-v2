@@ -1,0 +1,3 @@
+<div class="file-explorer-container">
+  <app-file-list *ngIf="sessionReady" [ajaxSettings]="ajaxSettings" [path]="path" (pathChange)="path = $event" [session]="session"></app-file-list>
+</div>

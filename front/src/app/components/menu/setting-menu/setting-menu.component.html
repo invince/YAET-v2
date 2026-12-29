@@ -1,0 +1,528 @@
+<div class="modal-overlay" (click)="close()">
+  <div class="settings-container" (click)="$event.stopPropagation()">
+
+    <!-- Sidebar Navigation -->
+    <div class="settings-sidebar">
+      <div class="sidebar-title">{{ 'SETTINGS.TITLE' | translate }}</div>
+
+      <div class="sidebar-item" [class.active]="currentTabIndex === 0" (click)="currentTabIndex = 0">
+        <mat-icon>tune</mat-icon> {{ 'SETTINGS.GENERAL' | translate }}
+      </div>
+      <div class="sidebar-item" [class.active]="currentTabIndex === 1" (click)="currentTabIndex = 1">
+        <mat-icon>palette</mat-icon> {{ 'SETTINGS.UI' | translate }}
+      </div>
+      <div class="sidebar-item" [class.active]="currentTabIndex === 2" (click)="currentTabIndex = 2">
+        <mat-icon>folder</mat-icon> {{ 'SETTINGS.GROUPS' | translate }}
+      </div>
+      <div class="sidebar-item" [class.active]="currentTabIndex === 3" (click)="currentTabIndex = 3">
+        <mat-icon>label</mat-icon> {{ 'SETTINGS.TAGS' | translate }}
+      </div>
+      <div class="sidebar-item" [class.active]="currentTabIndex === 4" (click)="currentTabIndex = 4">
+        <mat-icon>terminal</mat-icon> {{ 'SETTINGS.TERMINAL' | translate }}
+      </div>
+      <div class="sidebar-item" [class.active]="currentTabIndex === 5" (click)="currentTabIndex = 5">
+        <mat-icon>desktop_windows</mat-icon> {{ 'SETTINGS.REMOTE_DESKTOP' | translate }}
+      </div>
+      <div class="sidebar-item" [class.active]="currentTabIndex === 7" (click)="currentTabIndex = 7">
+        <mat-icon>chat</mat-icon> {{ 'SETTINGS.AI_ASSISTANT' | translate }}
+      </div>
+      <div class="sidebar-item" [class.active]="currentTabIndex === 8" (click)="currentTabIndex = 8">
+        <mat-icon>extension</mat-icon> {{ 'SETTINGS.PLUGINS' | translate }}
+      </div>
+      <div class="sidebar-item" [class.active]="currentTabIndex === 9" (click)="currentTabIndex = 9">
+        <mat-icon>verified_user</mat-icon> {{ 'KNOWN_HOSTS.TITLE' | translate }}
+      </div>
+      <div class="sidebar-item" [class.active]="currentTabIndex === 10" (click)="currentTabIndex = 10">
+        <mat-icon>policy</mat-icon> Execution Policy
+      </div>
+    </div>
+
+    <!-- Main Content Area -->
+    <div class="main-area">
+      <div class="settings-content">
+
+        <!-- General Settings -->
+        @if (currentTabIndex === 0) {
+        <div>
+          <div class="settings-header">{{ 'SETTINGS.GENERAL_SETTINGS' | translate }}</div>
+          <div class="setting-form" [formGroup]="generalForm">
+            <div class="form-section">
+              <div class="section-title">{{ 'SETTINGS.APPLICATION' | translate }}</div>
+              <mat-label style="display: block; margin-bottom: 16px; color: #9ca3af;">{{ 'SETTINGS.APP_VERSION' |
+                translate }}:
+                <b>{{version}}</b></mat-label>
+              <div style="display: flex; align-items: center; gap: 16px; margin-bottom: 12px;">
+                <button mat-stroked-button (click)="checkForUpdates()">
+                  <mat-icon>system_update</mat-icon> {{ 'SETTINGS.CHECK_FOR_UPDATES' | translate }}
+                </button>
+              </div>
+              <mat-checkbox formControlName="autoUpdate">{{ 'SETTINGS.AUTO_UPDATE' | translate }}</mat-checkbox>
+              <div style="margin-top: 10px;">
+                <mat-form-field class="field" appearance="outline">
+                  <mat-label>{{ 'SETTINGS.UPDATE_CHANNEL' | translate }}</mat-label>
+                  <mat-select formControlName="updateChannel">
+                    <mat-option value="stable">{{ 'SETTINGS.CHANNEL_STABLE' | translate }}</mat-option>
+                    <mat-option value="beta">{{ 'SETTINGS.CHANNEL_BETA' | translate }}</mat-option>
+                  </mat-select>
+                </mat-form-field>
+              </div>
+              @if (generalForm.get('autoUpdate')?.value) {
+              <div style="margin-top: 10px;">
+                <mat-form-field class="field" appearance="outline">
+                  <mat-label>{{ 'SETTINGS.PROXY' | translate }}</mat-label>
+                  <mat-select formControlName="proxyId">
+                    <mat-option value="">{{ 'COMMON.NONE' | translate }}</mat-option>
+                    @for (proxy of proxies; track proxy.id) {
+                    <mat-option [value]="proxy.id">{{ proxy.name }}</mat-option>
+                    }
+                  </mat-select>
+                </mat-form-field>
+              </div>
+              }
+            </div>
+
+            <div class="form-section">
+              <div class="section-title">{{ 'SETTINGS.LANGUAGE' | translate }}</div>
+              <mat-form-field class="field" appearance="outline">
+                <mat-label>{{ 'SETTINGS.LANGUAGE_LABEL' | translate }}</mat-label>
+                <mat-select formControlName="language" (selectionChange)="onLanguageChange($event)">
+                  @for (lang of LANGUAGE_OPTIONS; track lang.code) {
+                  <mat-option [value]="lang.code">{{ lang.name }}</mat-option>
+                  }
+                </mat-select>
+              </mat-form-field>
+            </div>
+
+            <div class="form-section">
+              <div class="section-title">{{ 'SETTINGS.PLUGINS' | translate }}</div>
+              <mat-form-field class="field" appearance="outline">
+                <mat-label>{{ 'SETTINGS.PLUGIN_IDLE_REAP_SECONDS' | translate }}</mat-label>
+                <input matInput type="number" min="0" formControlName="pluginIdleReapSeconds" />
+                <mat-hint>{{ 'SETTINGS.PLUGIN_IDLE_REAP_HINT' | translate }}</mat-hint>
+              </mat-form-field>
+            </div>
+
+            <div class="form-section">
+              <div class="section-title">{{ 'SETTINGS.SECURITY' | translate }}</div>
+              <div style="display: flex; align-items: center; gap: 16px;">
+                <button mat-stroked-button color="primary" (click)="openMasterKeyModal()">
+                  <mat-icon>password</mat-icon> {{ 'SETTINGS.SET_MASTER_KEY' | translate }}
+                </button>
+                @if (masterKeyService.hasMasterKey) {
+                <button mat-stroked-button color="warn" (click)="openDeleteMasterKeyConfirmationDialog()">
+                  <mat-icon>remove_circle</mat-icon> {{ 'SETTINGS.REMOVE_MASTER_KEY' | translate }}
+                </button>
+              }
+
+              </div>
+            </div>
+          </div>
+        </div>
+        }
+
+        <!-- UI Settings -->
+        @if (currentTabIndex === 1) {
+        <div>
+          <div class="settings-header">{{ 'SETTINGS.UI_SETTINGS' | translate }}</div>
+          <div class="setting-form" [formGroup]="uiForm">
+            <div class="form-section">
+              <div class="section-title">{{ 'SETTINGS.SIDEBAR_NAVIGATION' | translate }}</div>
+              <mat-form-field class="field" appearance="outline">
+                <mat-label>{{ 'SETTINGS.PROFILE_LABEL_LENGTH' | translate }}</mat-label>
+                <input matInput type="number" formControlName="uiProfileLabelLength" />
+              </mat-form-field>
+
+              <mat-form-field class="field" appearance="outline">
+                <mat-label>{{ 'SETTINGS.SIDE_NAV_TYPE' | translate }}</mat-label>
+                <mat-select formControlName="profileSideNavType">
+                  @for (sideNavType of SIDE_NAV_TYPE_OPTIONS | keyvalue : unordered; track sideNavType.value) {
+                  <mat-option [value]="sideNavType.value">{{ sideNavType.value }}</mat-option>
+                  }
+                </mat-select>
+              </mat-form-field>
+
+              <mat-form-field class="field" appearance="outline">
+                <mat-label>{{ 'SETTINGS.THEME' | translate }}</mat-label>
+                <mat-select formControlName="theme">
+                  @for (theme of THEME_OPTIONS; track theme.value) {
+                  <mat-option [value]="theme.value">{{ theme.label }}</mat-option>
+                  }
+                </mat-select>
+              </mat-form-field>
+            </div>
+
+            <div class="form-section">
+              <div class="section-title">{{ 'SETTINGS.BOTTOM_BAR' | translate }}</div>
+              <mat-checkbox formControlName="showSshMetrics">{{ 'SETTINGS.SHOW_SSH_METRICS' | translate }}</mat-checkbox>
+              <div style="margin-top: 8px; font-size: 12px; color: #9ca3af;">
+                {{ 'SETTINGS.SHOW_SSH_METRICS_HINT' | translate }}
+              </div>
+            </div>
+
+            <div class="form-section">
+              <div class="section-title">{{ 'SETTINGS.SECRETS_DISPLAY' | translate }}</div>
+              <mat-form-field class="field" appearance="outline">
+                <mat-label>{{ 'SETTINGS.SECRET_LABEL_LENGTH_SIDENAV' | translate }}</mat-label>
+                <input matInput type="number" formControlName="uiSecretLabelLength" />
+              </mat-form-field>
+
+              <mat-form-field class="field" appearance="outline">
+                <mat-label>{{ 'SETTINGS.SECRET_LABEL_LENGTH_DROPDOWN' | translate }}</mat-label>
+                <input matInput type="number" formControlName="uiSecretLabelLengthInDropDown" />
+              </mat-form-field>
+            </div>
+          </div>
+        </div>
+        }
+
+        <!-- Groups Settings -->
+        @if (currentTabIndex === 2) {
+        <div>
+          <div class="settings-header">{{ 'SETTINGS.GROUPS_MANAGEMENT' | translate }}</div>
+          <div class="setting-form">
+            <app-groups-form></app-groups-form>
+          </div>
+        </div>
+        }
+
+        <!-- Tags Settings -->
+        @if (currentTabIndex === 3) {
+        <div>
+          <div class="settings-header">{{ 'SETTINGS.TAGS_MANAGEMENT' | translate }}</div>
+          <div class="setting-form">
+            <app-tags-form></app-tags-form>
+          </div>
+        </div>
+        }
+
+        <!-- Terminal Settings -->
+        @if (currentTabIndex === 4) {
+        <div>
+          <div class="settings-header">{{ 'SETTINGS.TERMINAL_SETTINGS' | translate }}</div>
+          <div class="setting-form" [formGroup]="terminalForm">
+            <div class="form-section">
+              <div class="section-title">{{ 'SETTINGS.STARTUP' | translate }}</div>
+              <mat-checkbox formControlName="defaultOpen">{{ 'SETTINGS.OPEN_LOCAL_TERMINAL_STARTUP' | translate
+                }}</mat-checkbox>
+            </div>
+
+            <div class="form-section">
+              <div class="section-title">{{ 'SETTINGS.CONFIGURATION' | translate }}</div>
+              <mat-form-field class="field" appearance="outline">
+                <mat-label>{{ 'SETTINGS.TERMINAL_TYPE' | translate }}</mat-label>
+                <mat-select formControlName="localTerminalType" (selectionChange)="onSelectLocalTerminalType($event)">
+                  @for (localTermType of LOCAL_TERM_OPTIONS | keyvalue : unordered; track localTermType.value) {
+                  <mat-option [value]="localTermType.value">{{ localTermType.value }}</mat-option>
+                  }
+                </mat-select>
+              </mat-form-field>
+
+              <mat-checkbox formControlName="recordingEnabled">{{ 'SETTINGS.RECORD_SESSIONS' | translate
+                }}</mat-checkbox>
+
+              <mat-form-field class="field" appearance="outline">
+                <mat-label>{{ 'SETTINGS.COMPLETION_NOTIFY' | translate }}</mat-label>
+                <mat-select formControlName="completionNotifyMode">
+                  <mat-option value="off">{{ 'SETTINGS.COMPLETION_NOTIFY_OFF' | translate }}</mat-option>
+                  <mat-option value="toast">{{ 'SETTINGS.COMPLETION_NOTIFY_TOAST' | translate }}</mat-option>
+                  <mat-option value="full">{{ 'SETTINGS.COMPLETION_NOTIFY_FULL' | translate }}</mat-option>
+                </mat-select>
+              </mat-form-field>
+
+              <mat-form-field class="field" appearance="outline"
+                [class.cdk-visually-hidden]="terminalForm.get('completionNotifyMode')?.value !== 'full'">
+                <mat-label>{{ 'SETTINGS.COMPLETION_WEBHOOK_URL' | translate }}</mat-label>
+                <input matInput type="url" formControlName="completionNotifyWebhookUrl" placeholder="https://..." />
+              </mat-form-field>
+
+              <mat-form-field class="field" appearance="outline"
+                [class.cdk-visually-hidden]="terminalForm.get('localTerminalType')?.value != 'custom'">
+                <mat-label>{{ 'SETTINGS.EXEC_PATH' | translate }}</mat-label>
+                <input matInput type="text" formControlName="localTerminalExecPath" />
+                @if (terminalForm.get('localTerminalExecPath')?.value) {
+                <button matSuffix mat-icon-button aria-label="Clear"
+                  (click)="clear(terminalForm, 'localTerminalExecPath')">
+                  <mat-icon>close</mat-icon>
+                </button>
+                }
+              </mat-form-field>
+            </div>
+          </div>
+        </div>
+        }
+
+        <!-- Remote Desktop Settings -->
+        @if (currentTabIndex === 5) {
+        <div>
+          <div class="settings-header">Remote Desktop</div>
+          <div class="setting-form" [formGroup]="remoteDesktopForm">
+            <div class="form-section">
+              <div class="section-title">VNC Options</div>
+              <mat-checkbox formControlName="vncClipboardCompatibleMode">Enable VNC Clipboard Compatible
+                Mode</mat-checkbox>
+
+              <div style="display: flex; gap: 16px; margin-top: 16px;">
+                <mat-form-field class="field" appearance="outline">
+                  <mat-label>Quality (0-9)</mat-label>
+                  <input matInput type="number" formControlName="vncQuality" required min="0" max="9" />
+                </mat-form-field>
+
+                <mat-form-field class="field" appearance="outline">
+                  <mat-label>{{ 'SETTINGS.VNC_COMPRESSION' | translate }}</mat-label>
+                  <input matInput type="number" formControlName="vncCompressionLevel" required min="0" max="9" />
+                </mat-form-field>
+              </div>
+            </div>
+          </div>
+        </div>
+        }
+
+        <!-- AI Assistant Settings -->
+        @if (currentTabIndex === 7) {
+        <div>
+          <div class="settings-header">{{ 'SETTINGS.AI_ASSISTANT' | translate }}</div>
+          <div class="setting-form" [formGroup]="aiForm">
+            <div class="form-section" style="display: flex; flex-direction: column; gap: 12px;">
+              <div class="section-title" style="display: flex; justify-content: space-between; align-items: center;">
+                {{ 'SETTINGS.AI_CONFIGURATION' | translate }}
+                <button mat-stroked-button color="warn" size="small" (click)="onClearAiSettings()">
+                  <mat-icon>clear_all</mat-icon> {{ 'COMMON.CLEAR' | translate }}
+                </button>
+              </div>
+
+              <mat-form-field class="field" appearance="outline">
+                <mat-label>{{ 'SETTINGS.AI_MODE' | translate }}</mat-label>
+                <mat-select formControlName="aiMode" (selectionChange)="onSelectAiMode($event)">
+                  @for (opt of MODE_OPTIONS; track opt.value) {
+                  <mat-option [value]="opt.value">{{ opt.label }}</mat-option>
+                  }
+                </mat-select>
+              </mat-form-field>
+
+              @if (aiForm.get('aiMode')?.value === 'web') {
+              <div class="form-section">
+                <div class="section-title">{{ 'SETTINGS.AI_PROVIDERS' | translate }}</div>
+                <div style="display: flex; gap: 8px; align-items: center;">
+                  <mat-form-field class="field" style="flex: 1;" appearance="outline">
+                    <mat-label>{{ 'SETTINGS.AI_ACTIVE_PROVIDER' | translate }}</mat-label>
+                    <mat-select [value]="activeProvider?.id" (selectionChange)="onSelectProvider($event.value)">
+                      @for (p of providers; track p.id) {
+                      <mat-option [value]="p.id">{{ p.name }}</mat-option>
+                      }
+                    </mat-select>
+                  </mat-form-field>
+                  <button mat-icon-button (click)="addProvider()" [title]="'SETTINGS.AI_ADD_PROVIDER' | translate">
+                    <mat-icon>add</mat-icon>
+                  </button>
+                  <button mat-icon-button (click)="removeProvider()" [disabled]="providers.length <= 1"
+                    [title]="'SETTINGS.AI_REMOVE_PROVIDER' | translate">
+                    <mat-icon>delete</mat-icon>
+                  </button>
+                </div>
+                <mat-form-field class="field" appearance="outline">
+                  <mat-label>{{ 'SETTINGS.AI_PROVIDER_NAME' | translate }}</mat-label>
+                  <input matInput [value]="activeProvider?.name || ''" (change)="renameProvider($any($event.target).value)" />
+                </mat-form-field>
+
+              <mat-form-field class="field" appearance="outline">
+                <mat-label>API URL</mat-label>
+                <input matInput type="text" formControlName="aiApiUrl" />
+              </mat-form-field>
+
+              <mat-form-field class="field" appearance="outline">
+                <mat-label>API Token</mat-label>
+                <input matInput type="password" formControlName="aiToken" />
+              </mat-form-field>
+
+              <div style="display: flex; gap: 8px; align-items: flex-start;">
+                <mat-form-field class="field" style="flex: 1;" appearance="outline">
+                  <mat-label>Web {{ 'SETTINGS.AI_MODEL' | translate }}</mat-label>
+                  @if (aiModelOptions.length > 0) {
+                  <mat-select formControlName="aiModel">
+                    @for (model of aiModelOptions; track model) {
+                    <mat-option [value]="model">{{ model }}</mat-option>
+                    }
+                  </mat-select>
+                  } @else {
+                  <input matInput type="text" formControlName="aiModel" placeholder="gpt-4o" />
+                  }
+                  @if (isLoadingModels) {
+                  <mat-icon matSuffix style="font-size: 18px;">hourglass_top</mat-icon>
+                  }
+                </mat-form-field>
+                <button mat-icon-button (click)="onRefreshAiModels()" [disabled]="isLoadingModels"
+                  title="Refresh models from API" style="margin-top: 4px;">
+                  <mat-icon>refresh</mat-icon>
+                </button>
+              </div>
+
+              <mat-form-field class="field" appearance="outline">
+                <mat-label>{{ 'SETTINGS.AI_ENABLED_TOOLS' | translate }}</mat-label>
+                <input matInput type="text" formControlName="providerTools" placeholder="ssh_execute, local_execute, ..." />
+              </mat-form-field>
+
+              <div class="section-title">{{ 'SETTINGS.AI_USAGE' | translate }}</div>
+              @for (p of providers; track p.id) {
+              <div class="usage-row">
+                <strong>{{ p.name }}</strong>:
+                {{ usageFor(p.id).calls }} calls ·
+                {{ formatTokens(usageFor(p.id).total) }} tokens
+                ({{ formatTokens(usageFor(p.id).prompt) }} in / {{ formatTokens(usageFor(p.id).completion) }} out)
+              </div>
+              }
+              <button mat-button (click)="resetUsage()">{{ 'SETTINGS.AI_RESET_USAGE' | translate }}</button>
+              </div>
+              }
+
+              @if (aiForm.get('aiMode')?.value === 'acp') {
+              <mat-form-field class="field" appearance="outline">
+                <mat-label>{{ 'SETTINGS.AI_ACP_COMMAND' | translate }}</mat-label>
+                <input matInput type="text" formControlName="acpCommand" />
+              </mat-form-field>
+
+              <mat-form-field class="field" appearance="outline">
+                <mat-label>{{ 'SETTINGS.AI_ACP_ARGS' | translate }}</mat-label>
+                <input matInput type="text" formControlName="acpArgs" />
+              </mat-form-field>
+
+              <div style="display: flex; gap: 8px; align-items: flex-start;">
+                <mat-form-field class="field" style="flex: 1;" appearance="outline">
+                  <mat-label>ACP {{ 'SETTINGS.AI_MODEL' | translate }}</mat-label>
+                  @if (acpModelOptions.length > 0) {
+                  <mat-select formControlName="acpModel">
+                    @for (model of acpModelOptions; track model) {
+                    <mat-option [value]="model">{{ model }}</mat-option>
+                    }
+                  </mat-select>
+                  } @else {
+                  <input matInput type="text" formControlName="acpModel" placeholder="e.g., opencode/big-pickle" />
+                  }
+                  @if (isLoadingAcpModels) {
+                  <mat-icon matSuffix style="font-size: 18px;">hourglass_top</mat-icon>
+                  }
+                </mat-form-field>
+                <button mat-icon-button (click)="onRefreshAcpModels()" [disabled]="isLoadingAcpModels"
+                  title="Refresh models from ACP" style="margin-top: 4px;">
+                  <mat-icon>refresh</mat-icon>
+                </button>
+              </div>
+              }
+
+              <mat-form-field class="field" appearance="outline">
+                <mat-label>{{ 'SETTINGS.AI_CONTEXT_MAX_LINES' | translate }}</mat-label>
+                <input matInput type="number" formControlName="aiContextMaxLines" min="10" />
+                <mat-hint>{{ 'SETTINGS.AI_CONTEXT_MAX_LINES_HINT' | translate }}</mat-hint>
+              </mat-form-field>
+
+              <div style="display: flex; flex-direction: column; gap: 4px; margin-top: 8px;">
+                <mat-checkbox formControlName="aiUseContext">
+                  {{ 'SETTINGS.AI_USE_CONTEXT' | translate }}
+                </mat-checkbox>
+                <mat-checkbox formControlName="aiAgentMode">
+                  {{ 'SETTINGS.AI_AGENT_MODE' | translate }}
+                </mat-checkbox>
+                <mat-checkbox formControlName="aiCrossSessionAccess">
+                  {{ 'SETTINGS.AI_CROSS_SESSION_ACCESS' | translate }}
+                </mat-checkbox>
+              </div>
+
+
+
+
+            </div>
+          </div>
+        </div>
+        }
+
+        <!-- Plugins Settings -->
+@if (currentTabIndex === 8) {
+<div>
+  <div class="settings-header" style="display:flex;align-items:center">
+    {{ 'SETTINGS.PLUGINS' | translate }}
+    <button mat-icon-button type="button"
+      [matTooltip]="'SETTINGS.PLUGIN_TRUST_WARNING' | translate"
+      matTooltipClass="plugin-trust-tooltip"
+      matTooltipPosition="below"
+      [attr.aria-label]="'SETTINGS.PLUGIN_TRUST_WARNING' | translate"
+      style="width:24px;height:24px;padding:0;margin-left:8px;flex-shrink:0">
+      <mat-icon style="font-size:18px;width:18px;height:18px;line-height:18px;color:#9ca3af">info_outline</mat-icon>
+    </button>
+    <button mat-stroked-button color="primary" (click)="openExampleInstallDialog()" style="margin-left:auto;font-size:12px;padding:2px 12px;line-height:28px;flex-shrink:0">
+      <mat-icon style="font-size:14px;width:14px;height:14px;line-height:14px;margin-right:4px">download</mat-icon>
+      {{ 'SETTINGS.PLUGIN_INSTALL' | translate }}
+    </button>
+    <button mat-stroked-button color="accent" (click)="reloadExternalPlugins()" style="font-size:12px;padding:2px 12px;line-height:28px;flex-shrink:0;margin-left:8px">
+      <mat-icon style="font-size:14px;width:14px;height:14px;line-height:14px;margin-right:4px">refresh</mat-icon>
+      Reload External
+    </button>
+  </div>
+  <div class="setting-form">
+    <div class="form-section">
+      <div class="section-title">{{ 'SETTINGS.LOADED_PLUGINS' | translate }}</div>
+              @if (plugins.length === 0) {
+              <div style="color: #9ca3af; padding: 16px 0;">{{ 'SETTINGS.NO_PLUGINS' | translate }}</div>
+              } @else {
+              <div style="display: flex; flex-direction: column; gap: 8px;">
+                @for (plugin of plugins; track plugin.id) {
+                <div class="plugin-row" [attr.data-plugin-id]="plugin.id" style="display: flex; align-items: center; gap: 12px; padding: 12px 16px; border: 1px solid #444; border-radius: 6px;">
+                  <mat-icon [class]="'plugin-state-icon ' + pluginState(plugin)"
+                    [matTooltip]="pluginStateHint(plugin) | translate">
+                    {{ pluginStateIcon(plugin) }}
+                  </mat-icon>
+                  <div style="flex: 1;">
+                    <div style="font-weight: 500;">{{ plugin.name }}</div>
+                    <div style="font-size: 12px; color: #9ca3af;">
+                      v{{ plugin.version }} · {{ plugin.category }} · {{ plugin.profileType }}
+                    </div>
+                  </div>
+                  <div class="plugin-status" [class]="'plugin-status ' + pluginState(plugin)"
+                    [matTooltip]="pluginStateHint(plugin) | translate">
+                    {{ pluginStateLabel(plugin) | translate }}
+                  </div>
+                  <div style="font-size: 12px; padding: 2px 8px; border-radius: 4px;
+                    background: {{ plugin.source === 'external' ? '#ff9800' : '#2196f3' }}22;
+                    color: {{ plugin.source === 'external' ? '#ff9800' : '#2196f3' }};">
+                    {{ plugin.source }}
+                  </div>
+                  @if (plugin.source === 'external') {
+                  <button mat-stroked-button
+                    color="{{ plugin.enabled ? 'warn' : 'primary' }}"
+                    style="font-size:12px;padding:0 12px;line-height:28px;flex-shrink:0;margin-left:8px"
+                    (click)="togglePluginEnabled(plugin)">
+                    <mat-icon style="font-size:14px;width:14px;height:14px;line-height:14px;margin-right:4px">
+                      {{ plugin.enabled ? 'close' : 'check' }}
+                    </mat-icon>
+                    {{ (plugin.enabled ? 'SETTINGS.PLUGIN_DISABLE' : 'SETTINGS.PLUGIN_ENABLE') | translate }}
+                  </button>
+                  }
+                </div>
+                }
+              </div>
+              }
+            </div>
+          </div>
+        </div>
+        }
+
+@if (currentTabIndex === 9) {
+<app-known-hosts></app-known-hosts>
+}
+
+@if (currentTabIndex === 10) {
+<app-policy></app-policy>
+}
+
+      </div>
+
+      <!-- Footer Actions -->
+      <div class="settings-actions">
+        <button mat-button (click)="close()">{{ 'COMMON.CANCEL' | translate }}</button>
+        <button mat-stroked-button (click)="reload()">{{ 'COMMON.RELOAD' | translate }}</button>
+        <button mat-raised-button color="primary" [disabled]="!currentFormValid() || shouldDisableSave()"
+          (click)="onSave();close()">{{ 'COMMON.SAVE_AND_CLOSE' | translate }}</button>
+        <button mat-raised-button color="primary" [disabled]="!currentFormValid() || shouldDisableSave()"
+          (click)="onSave()">{{ 'COMMON.SAVE' | translate }}</button>
+      </div>
+    </div>
+  </div>
+</div>

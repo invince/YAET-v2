@@ -1,0 +1,148 @@
+@use 'tokens' as t;
+
+:host {
+  display: block;
+  /* Or flex if required */
+  height: 100%;
+  /* Full height of the parent container */
+  width: 100%;
+  /* Optional, full width if required */
+}
+
+.profile-form-container {
+  margin: auto;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.profile-form {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: t.$spacing-xl;
+  flex: 1 1 auto;
+  overflow-y: auto;
+  padding: 0 t.$spacing-lg;
+}
+
+@media (max-width: 960px) {
+  .profile-form {
+    grid-template-columns: 1fr;
+  }
+
+  .profile-form-footer {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .profile-form-footer button {
+    width: 100%;
+  }
+}
+
+.profile-form-left-part,
+.profile-form-right-part {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.profile-form-footer {
+  flex-shrink: 0;
+  margin-top: auto;
+  padding: t.$spacing-md t.$spacing-lg;
+  display: flex;
+  flex-wrap: wrap;
+  gap: t.$spacing-sm;
+  justify-content: flex-end;
+  border-top: 1px solid var(--app-border-color);
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.field {
+  width: 100%;
+  padding: t.$spacing-sm 0;
+  margin-top: t.$spacing-md;
+}
+
+::ng-deep .mat-mdc-form-field-hint {
+  font-size: 0.7em;
+}
+
+.group-option {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.group-dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  box-shadow: 0 0 2px rgba(0,0,0,0.3);
+}
+
+.group-none {
+  opacity: 0.5;
+  font-style: italic;
+}
+
+::ng-deep .group-option-wrapper .mdc-list-item__primary-text {
+  display: flex;
+  align-items: center;
+  width: 100%;
+}
+
+.tag-chip {
+  --tag-color: '';
+}
+
+.tag-chip.tag-has-color {
+  background: color-mix(in srgb, var(--tag-color) 15%, transparent) !important;
+  border: 1px solid color-mix(in srgb, var(--tag-color) 40%, transparent);
+}
+
+.tag-chip-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  margin-right: 2px;
+}
+
+.tag-option {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.tag-option-dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  box-shadow: 0 0 2px rgba(0,0,0,0.3);
+}
+
+::ng-deep .mat-mdc-autocomplete-panel .mdc-list-item__primary-text {
+  display: flex;
+  align-items: center;
+}
+
+.external-plugin-badge {
+  background: var(--app-accent-color, #ff9800);
+  color: #000;
+  padding: 4px 12px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  display: inline-block;
+  margin-bottom: 12px;
+  text-transform: uppercase;
+}

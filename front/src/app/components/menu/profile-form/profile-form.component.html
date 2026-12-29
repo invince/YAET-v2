@@ -1,0 +1,180 @@
+<div class="profile-form-container" [formGroup]="form">
+  <div class="profile-form">
+    <div class="profile-form-left-part">
+      <mat-form-field class="field">
+        <mat-label>{{ 'PROFILES.NAME' | translate }}</mat-label>
+        <input matInput type="text" formControlName="name" required />
+        @if (form.get('name')?.value) {
+        <button matSuffix mat-icon-button aria-label="Clear" (click)="clear(form,'name')">
+          <mat-icon>close</mat-icon>
+        </button>
+        }
+        @if (form.get('name')?.hasError('required') && form.get('name')?.touched) {
+        <mat-error>Name is required</mat-error>
+        }
+      </mat-form-field>
+
+      <mat-form-field class="field">
+        <mat-label>{{ 'PROFILES.GROUP' | translate }}</mat-label>
+        <mat-select formControlName="group" (selectionChange)="onSelectGroup($event)">
+          <mat-select-trigger>
+            @if (form.get('group')?.value) {
+              <span class="group-option">
+                @if (groupColor) { <span class="group-dot" [style.background]="groupColor"></span> }
+                {{ form.get('group')?.value?.name || '' }}
+              </span>
+            }
+          </mat-select-trigger>
+          <mat-option>
+            <span class="group-option group-none">{{ 'COMMON.NONE' | translate }}</span>
+          </mat-option>
+          @for (oneGroup of settingStorage.settings.groups; track oneGroup.id) {
+          <mat-option [value]="oneGroup" class="group-option-wrapper">
+            <span class="group-option">
+              @if (oneGroup.color) { <span class="group-dot" [style.background]="oneGroup.color"></span> }
+              <span [style.color]="oneGroup.color || undefined">{{ oneGroup.name }}</span>
+            </span>
+          </mat-option>
+          }
+        </mat-select>
+      </mat-form-field>
+
+      <mat-form-field class="field">
+        <mat-label>{{ 'PROFILES.TAGS' | translate }}</mat-label>
+        <mat-chip-grid #chipGrid>
+          @if (tagList.length) {
+          @for (tag of tagList; track tag.id) {
+          <mat-chip-row class="tag-chip" [removable]="true" (removed)="removeTag(tag)"
+            [class.tag-has-color]="!!tag.color" [style.--tag-color]="tag.color"
+            [attr.aria-description]="'press enter to edit ' + tag.name" [value]="tag">
+            @if (tag.color) { <span class="tag-chip-dot" [style.background]="tag.color"></span> }
+            {{ tag.name }}
+            <button matChipRemove [attr.aria-label]="'remove ' + tag.name" [style.cursor]="'grab'">
+              <mat-icon>cancel</mat-icon>
+            </button>
+          </mat-chip-row>
+          }
+          }
+        </mat-chip-grid>
+        <input #tagsAutoCompleteInput [placeholder]="'PROFILES.ADD_TAG' | translate" (input)="updateFilteredTag($event)"
+          [matChipInputFor]="chipGrid" [matAutocomplete]="auto" [matChipInputSeparatorKeyCodes]="separatorKeysCodes"
+          (matChipInputTokenEnd)="addTag($event)" />
+        <mat-autocomplete #auto="matAutocomplete" (optionSelected)="selectTag($event)">
+          @for (tag of filteredTags; track tag.id) {
+          <mat-option [value]="tag">
+            <span class="tag-option">
+              @if (tag.color) { <span class="tag-option-dot" [style.background]="tag.color"></span> }
+              <span [style.color]="tag.color || undefined">{{ tag.name }}</span>
+            </span>
+          </mat-option>
+          }
+        </mat-autocomplete>
+      </mat-form-field>
+
+      @if (registry.getPluginSupportsProxy($safeNavigationMigration(form.get('profileType')?.value))) {
+        <mat-form-field class="field">
+          <mat-label>{{ 'PROFILES.PROXY' | translate }}</mat-label>
+          <mat-select formControlName="proxyId">
+            <mat-option></mat-option>
+            @for (proxy of proxyStorage.dataCopy.proxies; track proxy.id) {
+            <mat-option [value]="proxy.id">{{ proxy.name }} ({{ proxy.type }})</mat-option>
+            }
+          </mat-select>
+          <mat-hint>{{ 'PROFILES.SOCKS_HINT' | translate }}</mat-hint>
+        </mat-form-field>
+      }
+
+      <mat-form-field class="field">
+        <mat-label>{{ 'PROFILES.CATEGORY' | translate }}</mat-label>
+        <mat-select (selectionChange)="onSelectCategory($event)" required formControlName="category">
+          @for (oneCat of CATEGORY_OPTIONS | keyvalue : unordered; track oneCat.value) {
+          <mat-option [value]="oneCat.value">{{ translateCategory(oneCat.value) }}</mat-option>
+          }
+        </mat-select>
+        @if (form.get('category')?.hasError('required') && form.get('category')?.touched) {
+        <mat-error>Category is required</mat-error>
+        }
+      </mat-form-field>
+      @if (form.get('category')?.value) {
+      <mat-form-field class="field">
+        <mat-label>{{ 'PROFILES.CONNECTION_TYPE' | translate }}</mat-label>
+        <mat-select (selectionChange)="onSelectType($event)" required formControlName="profileType">
+          @for (oneType of getTypeOptions() | keyvalue : unordered; track oneType.value) {
+          <mat-option [value]="oneType.value">{{
+            translateProfileType(oneType.value) }}
+          </mat-option>
+          }
+        </mat-select>
+        @if (form.get('profileType')?.hasError('required') && form.get('profileType')?.touched) {
+        <mat-error>Connection type is required</mat-error>
+        }
+      </mat-form-field>
+      }
+    </div>
+
+    <div class="profile-form-right-part">
+      <mat-form-field class="field">
+        <mat-label>{{ 'PROFILES.DESCRIPTION' | translate }}</mat-label>
+        <textarea matInput type="text" formControlName="comment" cdkTextareaAutosize></textarea>
+        @if (form.get('comment')?.value) {
+        <button matSuffix mat-icon-button aria-label="Clear" (click)="clear(form,'comment')">
+          <mat-icon>close</mat-icon>
+        </button>
+        }
+      </mat-form-field>
+
+      @if (form.get('category')?.value == 'CUSTOM') {
+      <app-custom-profile-form formControlName="customProfileForm"></app-custom-profile-form>
+      } @else if (getPluginFormComponent()) {
+        <app-plugin-form-host [componentType]="getPluginFormComponent()" [componentInputs]="getPluginFormInputs()" [formControl]="getPluginFormControl()"></app-plugin-form-host>
+      } @else if (isExternalTerminalPlugin()) {
+        <div class="external-plugin-badge">External Plugin</div>
+        <app-remote-terminal-profile-form formControlName="remoteTerminalProfileForm" [type]="getExternalPluginType()" [supportedSecretType]="getPluginSecretTypes()">
+        </app-remote-terminal-profile-form>
+      } @else if (getExternalPluginFormElement()) {
+        <div class="external-plugin-badge">External Plugin</div>
+        <app-external-plugin-form formControlName="externalPluginForm" [pluginId]="getExternalPluginId()" [pluginFormElement]="getExternalPluginFormElement()" [profileType]="$safeNavigationMigration(form.get('profileType')?.value)">
+        </app-external-plugin-form>
+        @if (hasExternalPluginAuth()) {
+          <div style="margin-top:12px">
+            <app-auth-form formControlName="externalPluginAuth"
+              [supportedAuthTypes]="getExternalPluginAuthTypes()"
+              [secretTypes]="getPluginSecretTypes()"
+              [hideLogin]="getExternalPluginHideLogin()">
+            </app-auth-form>
+          </div>
+        }
+      }
+
+    </div>
+  </div>
+
+  <div class="profile-form-footer modal-footer">
+    @if (!profile.isNew && buttons.includes('close')) {
+    <button mat-button (click)="onClose()">{{ 'COMMON.CANCEL' | translate }}</button>
+    }
+    @if (buttons.includes('reload')) {
+    <button mat-stroked-button class="mat-accent" (click)="onReload()">{{ 'COMMON.RELOAD' | translate }}</button>
+    }
+    @if (buttons.includes('delete')) {
+    <button mat-raised-button color="warn" (click)="onDelete()">{{ 'COMMON.DELETE' | translate }}</button>
+    }
+    @if (!profile.isNew && buttons.includes('clone')) {
+    <button mat-raised-button color="warn" (click)="onClone()" [disabled]="form.invalid">{{ 'COMMON.CLONE' | translate }}
+    </button>
+    }
+    @if (masterKeyService.hasMasterKey && buttons.includes('save')) {
+    <button mat-raised-button class="mat-primary" (click)="onSave()" [disabled]="form.invalid || !form.dirty || saving"
+      cdkFocusInitial>
+      @if (saving) {
+      <mat-icon class="saving-spinner" style="animation: spin 1s linear infinite; display: inline-block;">refresh</mat-icon>
+      }
+      {{ 'COMMON.SAVE' | translate }}
+    </button>
+    }
+    @if (buttons.includes('connect')) {
+    <button mat-raised-button class="mat-primary" (click)="onConnect()" [disabled]="form.invalid">{{ 'COMMON.CONNECT' | translate }}
+    </button>
+    }
+  </div>
+</div>

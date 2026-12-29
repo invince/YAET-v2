@@ -1,0 +1,15 @@
+[package]
+name = "yaet-audit"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+regex = "1"
+serde_json = "1"
+yaet-core = { path = "../yaet-core" }
+
+[dev-dependencies]
+tempfile = "3"
+serial_test = "3"

@@ -6,3 +6,13 @@ license.workspace = true
 
 [dependencies]
 portable-pty = "0.9"
+base64 = "0.22"
+russh = "0.67"
+russh-sftp = "4"
+thiserror = "2"
+yaet-core = { path = "../yaet-core" }
+tokio = { version = "1", features = ["io-util", "macros", "net", "rt", "sync", "time"] }
+
+[dev-dependencies]
+serde_json = "1"
+tempfile = "3"

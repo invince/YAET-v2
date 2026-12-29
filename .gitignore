@@ -6,3 +6,6 @@ front/.angular/
 src-tauri/gen/schemas/
 .DS_Store
 *.log
+front/src.m0-shell/
+front/src.m0-shell2/
+front/src.v1port/

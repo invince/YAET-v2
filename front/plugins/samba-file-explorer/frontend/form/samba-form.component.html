@@ -1,0 +1,50 @@
+<div [formGroup]="form">
+  <div class="field-row">
+    <mat-form-field class="field">
+      <mat-label>{{ 'PROFILES.SHARE_PATH' | translate }}</mat-label>
+      <input matInput type="text" formControlName="share" required/>
+      @if (form.get('share')?.value) {
+        <button
+          matSuffix
+          mat-icon-button
+          aria-label="Clear"
+          (click)="clear(form,'share')">
+          <mat-icon>close</mat-icon>
+        </button>
+      }
+      @if (form.get('share')?.invalid && form.get('share')?.touched) {
+        <mat-error>{{ errorFor('share') | translate }}</mat-error>
+      }
+    </mat-form-field>
+
+    <mat-form-field class="field">
+      <mat-label>{{ 'COMMON.PORT' | translate }}</mat-label>
+      <input matInput type="number" formControlName="port" required/>
+      @if (form.get('port')?.invalid && form.get('port')?.touched) {
+        <mat-error>{{ errorFor('port') | translate }}</mat-error>
+      }
+    </mat-form-field>
+  </div>
+
+  <mat-form-field class="field">
+    <mat-label>{{ 'PROFILES.DOMAIN' | translate }}</mat-label>
+    <input matInput formControlName="domain"/>
+    @if (form.get('domain')?.value) {
+      <button
+        matSuffix
+        mat-icon-button
+        aria-label="Clear"
+        (click)="clear(form,'domain')">
+        <mat-icon>close</mat-icon>
+      </button>
+    }
+  </mat-form-field>
+
+  <app-auth-form
+    formControlName="auth"
+    [supportedAuthTypes]="AUTH_OPTIONS"
+    [secretTypes]="SECRET_TYPES"
+    [authRequired]="true"
+    [requireLogin]="true">
+  </app-auth-form>
+</div>

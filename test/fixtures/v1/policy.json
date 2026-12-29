@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "rules": [
+    {
+      "id": "fixture-policy",
+      "match": {
+        "tool": "yaet_profiles"
+      },
+      "effect": "ask"
+    }
+  ]
+}

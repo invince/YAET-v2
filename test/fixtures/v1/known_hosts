@@ -1,0 +1,5 @@
+# fixture known_hosts (synthetic)
+ssh.example.test ssh-ed25519 Zml4dHVyZS1ob3N0LWtleS1tYXRlcmlhbA== fixture-comment
+[alt.example.test]:2222 ssh-rsa Zml4dHVyZS1hbHQta2V5LW1hdGVyaWFs
+|1|fixturesalt|fixturehash ssh-ed25519 aGFzaGVkLWtleQ==
+malformed-two-fields ssh-ed25519

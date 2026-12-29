@@ -1,0 +1,17 @@
+[package]
+name = "yaet-exec"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+async-trait = "0.1"
+serde_json = "1"
+tokio = { version = "1", features = ["macros", "rt", "sync", "time"] }
+yaet-audit = { path = "../yaet-audit" }
+yaet-policy = { path = "../yaet-policy" }
+
+[dev-dependencies]
+serial_test = "3"
+tempfile = "3"
+tokio = { version = "1", features = ["macros", "rt", "sync", "time", "test-util"] }

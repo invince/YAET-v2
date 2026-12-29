@@ -1,17 +1,24 @@
-# YAET v2
+# Yet Another Endpoint Toolkit (YAET) v2
 
-Tauri 2 + Rust rewrite of YAET (Yet Another Terminal). No Electron, no Node runtime in the shipped app.
+Tauri 2 + Rust rewrite of YAET — **Yet Another Endpoint Toolkit** (v1 keeps its original **Yet Another Electron Terminal** name). No Electron, no Node runtime in the shipped app.
 
-Status: **M0 in progress** — workspace skeleton, local PTY terminal, Angular/Tauri IPC bridge.
+Status: **M2 complete** — M0 shell, M1 core/cipher/keyring/import, and M2 execution lifecycle, policy/approval queue, audit and the 21-tool agent registry.
 
 - Rewrite plan: [`docs/tauri-v2-rewrite-plan.md`](docs/tauri-v2-rewrite-plan.md)
 - M0 notes: [`docs/m0-spike.md`](docs/m0-spike.md)
+- M1 notes: [`docs/m1-verification.md`](docs/m1-verification.md)
 
 ## Layout
 
 ```
 Cargo.toml                workspace
-crates/yaet-core/         config dirs/environment resolution
+crates/yaet-core/         config store, models, known_hosts, tunnels, v1 import
+crates/yaet-cipher/       CryptoJS-compatible v0/v1/v2 cipher + rewrap
+crates/yaet-keyring/      OS keyring + 0600 file fallback, master key resolution
+crates/yaet-policy/       rules, matcher, grants, approvals, policy config
+crates/yaet-audit/        JSONL audit trail, redaction, truncation, retention
+crates/yaet-exec/         ingress → decision → approval → result lifecycle
+crates/yaet-tools/        21 agent tools, profile-only credential guard, local exec
 crates/yaet-connectors/   local PTY connector (portable-pty)
 src-tauri/                Tauri shell: window, PTY commands, capabilities
 front/                    Angular 22 renderer + Tauri IPC bridge + xterm terminal
@@ -35,7 +42,8 @@ npm --prefix front install  # Angular dependencies
 npm run dev                 # Angular dev server + Tauri shell
 npm run build               # production build + platform bundles
 npm run front:build         # Angular only
-npm run test:rust           # cargo test -p yaet-core -p yaet-connectors
+npm run test:cipher-js      # JS side of cipher golden vectors
+npm run test:rust           # cargo test for all Rust crates
 npm run check               # pure-Rust check + Angular production build
 ```
 

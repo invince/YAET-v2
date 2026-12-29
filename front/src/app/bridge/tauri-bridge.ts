@@ -1,4 +1,5 @@
 import { Channel, invoke } from '@tauri-apps/api/core';
+import pluginManifest from '../../../plugins/generated-plugin-manifest.json';
 
 /**
  * M0 bridge between the Angular renderer and the Rust/Tauri shell.
@@ -30,6 +31,10 @@ export interface PtyOpenRequest {
   rows: number;
   exec?: string | null;
   cwd?: string | null;
+  profileId?: string | null;
+  profileName?: string | null;
+  initPath?: string | null;
+  initCmd?: string | null;
 }
 
 export interface ElectronApi {
@@ -44,15 +49,41 @@ export interface ElectronApi {
   pluginRpcSend(request: unknown): void;
 }
 
+export interface SshTrustOnce {
+  host?: string | null;
+  port?: number | null;
+  keyType: string;
+  base64: string;
+  sha256?: string | null;
+}
+
+export interface SshPtyOpenRequest extends PtyOpenRequest {
+  profileId?: string | null;
+  profileName?: string | null;
+  initPath?: string | null;
+  initCmd?: string | null;
+  trustOnce?: SshTrustOnce | null;
+}
+
+export interface SshProfileInfo {
+  id: string;
+  name: string;
+  host: string;
+  port: number;
+  username: string;
+}
+
 export interface YaetBridge {
   readonly isTauri: boolean;
   readonly info: AppInfo | null;
   readonly pty: {
     open(request: PtyOpenRequest, onEvent: (event: PtyEvent) => void): Promise<void>;
+    openSsh(request: SshPtyOpenRequest, onEvent: (event: PtyEvent) => void): Promise<void>;
     write(id: string, data: string): Promise<void>;
     resize(id: string, cols: number, rows: number): Promise<void>;
     close(id: string): Promise<boolean>;
   };
+  listSshProfiles(): Promise<SshProfileInfo[]>;
   on(channel: string, callback: (event: { sender: null }, data: any) => void): () => void;
   electronAPI: ElectronApi;
 }
@@ -197,10 +228,58 @@ const CORE_ON_CHANNELS = [
   'tunnels.status-changed',
 ];
 
+// v1 preload merged the bundled plugins' declared channels into its
+// allowlists. Do the same from the generated manifest so ported plugin
+// frontends (SSH, SCP, SFTP, RDP, ...) can use window.electronAPI.
+type ChannelSide = 'send' | 'invoke' | 'on';
+function bundledPluginChannels(side: ChannelSide): string[] {
+  const out = new Set<string>();
+  const plugins = ((pluginManifest as any)?.plugins ?? {}) as Record<string, any>;
+  for (const plugin of Object.values(plugins)) {
+    const channels = plugin?.ipcChannels || plugin?.ipc || {};
+    for (const ch of channels?.[side] ?? []) {
+      if (typeof ch === 'string') out.add(ch);
+    }
+  }
+  return [...out];
+}
+for (const ch of bundledPluginChannels('send')) {
+  if (!CORE_SEND_CHANNELS.includes(ch)) CORE_SEND_CHANNELS.push(ch);
+}
+for (const ch of bundledPluginChannels('invoke')) {
+  if (!CORE_INVOKE_CHANNELS.includes(ch)) CORE_INVOKE_CHANNELS.push(ch);
+}
+for (const ch of bundledPluginChannels('on')) {
+  if (!CORE_ON_CHANNELS.includes(ch)) CORE_ON_CHANNELS.push(ch);
+}
+
 type Listener = (event: { sender: null }, data: any) => void;
 
 const listeners = new Map<string, Set<Listener>>();
 const ptyChannels = new Map<string, Channel<PtyEvent>>();
+// Last host-key prompt per session, so a "connect once" retry can be matched
+// to the exact host/port/key the user just reviewed.
+const hostKeyPrompts = new Map<string, any>();
+// The renderer sends resize/input immediately after session.open, before the
+// async Tauri pty_open/ssh_pty_open invoke has registered the session in Rust.
+// Hold those operations until the open settles instead of surfacing a
+// spurious "pty session not found" snackbar.
+const ptyOpenPromises = new Map<string, Promise<void>>();
+
+async function runAfterPtyOpen(id: string, op: () => Promise<void>): Promise<void> {
+  const opening = ptyOpenPromises.get(id);
+  if (opening) {
+    try { await opening; } catch { return; }
+  }
+  try {
+    await op();
+  } catch (err) {
+    const message = String(err);
+    // A close/exit race is expected; not worth an error notification.
+    if (message.includes('not found')) return;
+    throw err;
+  }
+}
 
 export function isTauriRuntime(): boolean {
   return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
@@ -236,38 +315,60 @@ function detectPlatform(): string {
   return 'unknown';
 }
 
-const pty = {
-  async open(
-    request: PtyOpenRequest,
-    onEvent: (event: PtyEvent) => void,
-  ): Promise<void> {
-    if (!isTauriRuntime()) {
-      throw new Error('Local PTY is only available inside the Tauri runtime');
-    }
-    if (ptyChannels.has(request.id)) {
-      throw new Error(`PTY session '${request.id}' is already open`);
-    }
-    const channel = new Channel<PtyEvent>();
-    channel.onmessage = (message) => {
-      if (message.type === 'exit') {
-        ptyChannels.delete(request.id);
-      }
-      onEvent(message);
-    };
-    ptyChannels.set(request.id, channel);
-    try {
-      await invoke('pty_open', {
-        id: request.id,
-        cols: request.cols,
-        rows: request.rows,
-        exec: request.exec ?? null,
-        cwd: request.cwd ?? null,
-        onEvent: channel,
-      });
-    } catch (err) {
+async function openPtyChannel(
+  command: 'pty_open' | 'ssh_pty_open',
+  request: PtyOpenRequest | SshPtyOpenRequest,
+  onEvent: (event: PtyEvent) => void,
+): Promise<void> {
+  if (!isTauriRuntime()) {
+    throw new Error('PTY is only available inside the Tauri runtime');
+  }
+  if (ptyChannels.has(request.id)) {
+    throw new Error(`PTY session '${request.id}' is already open`);
+  }
+  const channel = new Channel<PtyEvent>();
+  channel.onmessage = (message) => {
+    if (message.type === 'exit') {
       ptyChannels.delete(request.id);
-      throw err;
+      ptyOpenPromises.delete(request.id);
     }
+    onEvent(message);
+  };
+  ptyChannels.set(request.id, channel);
+  const opening = invoke(command, {
+    ...request,
+    onEvent: channel,
+  }).then(() => undefined);
+  ptyOpenPromises.set(request.id, opening);
+  void opening.catch(() => undefined);
+  try {
+    await opening;
+  } catch (err) {
+    ptyChannels.delete(request.id);
+    ptyOpenPromises.delete(request.id);
+    throw err;
+  }
+  // Keep the settled promise until close/exit: the renderer queues resize for
+  // up to 2s after open and later waiters still need to observe that the Rust
+  // session registration completed.
+}
+
+const pty = {
+  async open(request: PtyOpenRequest, onEvent: (event: PtyEvent) => void): Promise<void> {
+    await openPtyChannel('pty_open', request, onEvent);
+  },
+  async openSsh(request: SshPtyOpenRequest, onEvent: (event: PtyEvent) => void): Promise<void> {
+    const pending = request.trustOnce && !request.trustOnce.host
+      ? hostKeyPrompts.get(request.id)
+      : null;
+    const trustOnce = request.trustOnce
+      ? {
+          ...request.trustOnce,
+          host: request.trustOnce.host ?? pending?.host ?? null,
+          port: request.trustOnce.port ?? pending?.port ?? null,
+        }
+      : null;
+    await openPtyChannel('ssh_pty_open', { ...request, trustOnce }, onEvent);
   },
 
   async write(id: string, data: string): Promise<void> {
@@ -280,6 +381,7 @@ const pty = {
 
   async close(id: string): Promise<boolean> {
     ptyChannels.delete(id);
+    ptyOpenPromises.delete(id);
     return invoke<boolean>('pty_close', { id });
   },
 };
@@ -290,8 +392,92 @@ function allow(channel: string, allowed: string[]): boolean {
   return false;
 }
 
+function asBridgeError(err: unknown): { code?: string; message: string; details?: any } {
+  let value: any = err;
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    if (trimmed.startsWith('{')) {
+      try { value = JSON.parse(trimmed); } catch { /* plain message */ }
+    }
+  }
+  if (value && typeof value === 'object') {
+    const details = value.details ?? null;
+    return {
+      code: typeof value.code === 'string' ? value.code : undefined,
+      message: typeof value.message === 'string' ? value.message : String(err),
+      details,
+    };
+  }
+  const message = String(err);
+  const codeMatch = message.match(/\b(HOST_KEY_UNKNOWN|HOST_KEY_CHANGED)\b/);
+  return { code: codeMatch?.[1], message };
+}
+
+function openSshCompat(payload: Record<string, any>): void {
+  const id = String(payload['id'] ?? '');
+  if (!id) return;
+  const decoder = new TextDecoder();
+  const config = (payload['config'] ?? {}) as Record<string, any>;
+  const request: SshPtyOpenRequest = {
+    id,
+    cols: Number(payload['cols']) || 80,
+    rows: Number(payload['rows']) || 24,
+    profileId: payload['profileId'] ?? config['profileId'] ?? null,
+    profileName: payload['profileName'] ?? config['profileName'] ?? null,
+    initPath: payload['initPath'] ?? config['initPath'] ?? null,
+    initCmd: payload['initCmd'] ?? config['initCmd'] ?? null,
+    trustOnce: payload['trustOnce'] ?? null,
+  };
+  void pty
+    .openSsh(request, (event) => {
+      if (event.type === 'data') {
+        const text = decoder.decode(base64ToBytes(event.data), { stream: true });
+        emit('terminal.output', { id, data: text });
+      } else if (event.type === 'error') {
+        emit('error', { category: 'ssh', id, error: event.message });
+      } else if (event.type === 'exit') {
+        hostKeyPrompts.delete(id);
+        emit('session.disconnect.terminal.ssh', { id, error: false });
+      }
+    })
+    .then(() => {
+      hostKeyPrompts.delete(id);
+    })
+    .catch((err) => {
+      const info = asBridgeError(err);
+      const details = info.details;
+      if ((info.code === 'HOST_KEY_UNKNOWN' || info.code === 'HOST_KEY_CHANGED') && details) {
+        const prompt = {
+          id,
+          status: details.status ?? (info.code === 'HOST_KEY_CHANGED' ? 'CHANGED' : 'UNKNOWN'),
+          leg: details.leg ?? 'target',
+          host: details.host ?? '',
+          port: details.port ?? 22,
+          keyType: details.keyType ?? details.key_type ?? '',
+          base64: details.base64 ?? '',
+          sha256: details.sha256 ?? '',
+          md5: details.md5 ?? '',
+          randomart: details.randomart ?? '',
+        };
+        hostKeyPrompts.set(id, prompt);
+        emit('ssh.hostkey.prompt', prompt);
+        return;
+      }
+      hostKeyPrompts.delete(id);
+      emit('error', {
+        category: 'ssh',
+        id,
+        error: info.message,
+        ...(info.code ? { code: info.code } : {}),
+      });
+    });
+}
+
 function compatSend(channel: string, data?: unknown): void {
   if (!allow(channel, CORE_SEND_CHANNELS)) return;
+  // Never bounce a log message into the generic error listener: that listener
+  // logs its own errors and would recurse before the runtime check below.
+  if (channel === 'log') return;
   if (!isTauriRuntime()) {
     emit('error', { category: 'bridge', error: 'Tauri runtime is not available' });
     return;
@@ -334,16 +520,17 @@ function compatSend(channel: string, data?: unknown): void {
     }
     case 'terminal.input': {
       if (payload['id'] == null) return;
-      void pty
-        .write(String(payload['id']), String(payload['input'] ?? ''))
-        .catch((err) => emit('error', { category: 'local', id: payload['id'], error: String(err) }));
+      const id = String(payload['id']);
+      void runAfterPtyOpen(id, () => pty.write(id, String(payload['input'] ?? '')));
       break;
     }
     case 'terminal.resize': {
       if (payload['id'] == null) return;
-      void pty
-        .resize(String(payload['id']), Number(payload['cols']) || 80, Number(payload['rows']) || 24)
-        .catch((err) => emit('error', { category: 'local', id: payload['id'], error: String(err) }));
+      const id = String(payload['id']);
+      const cols = Number(payload['cols']) || 80;
+      const rows = Number(payload['rows']) || 24;
+      void runAfterPtyOpen(id, () => pty.resize(id, cols, rows))
+        .catch((err) => emit('error', { category: 'local', id, error: String(err) }));
       break;
     }
     case 'session.close.terminal.local': {
@@ -351,6 +538,50 @@ function compatSend(channel: string, data?: unknown): void {
       void pty.close(String(payload['id'])).catch(() => undefined);
       break;
     }
+    case 'session.open.terminal.ssh': {
+      openSshCompat(payload);
+      break;
+    }
+    case 'session.close.terminal.ssh': {
+      if (payload['id'] == null) return;
+      const id = String(payload['id']);
+      hostKeyPrompts.delete(id);
+      void pty.close(id).catch(() => undefined);
+      break;
+    }
+    case 'settings.reload':
+    case 'profiles.reload':
+    case 'secrets.reload':
+    case 'cloud.reload':
+    case 'proxies.reload':
+    case 'tunnels.reload': {
+      const name = channel.split('.')[0];
+      void reloadConfig(name);
+      break;
+    }
+    case 'settings.save':
+    case 'profiles.save':
+    case 'secrets.save':
+    case 'cloud.save':
+    case 'proxies.save':
+    case 'tunnels.save': {
+      const name = channel.split('.')[0];
+      const value = payload['data'] ?? payload;
+      void invoke('config_save', { name, data: value })
+        .then(() => {
+          // v1 reloads secrets and proxies from main after saving them.
+          if (name === 'secrets' || name === 'proxies') {
+            void reloadConfig(name);
+          }
+        })
+        .catch((err) => {
+          console.warn(`[yaet bridge] ${channel} failed`, err);
+          emit('error', { category: name, error: String(err) });
+        });
+      break;
+    }
+    case 'log':
+      return; // noisy, ignore for now
     default:
       console.info(`[yaet bridge] send('${channel}') is not implemented yet`);
   }
@@ -360,8 +591,81 @@ async function compatInvoke(channel: string, data?: unknown): Promise<unknown> {
   if (!allow(channel, CORE_INVOKE_CHANNELS)) {
     throw new Error(`Invoke channel '${channel}' is not allowed`);
   }
-  void data;
-  throw new Error(`Invoke channel '${channel}' is not implemented in YAET v2 yet`);
+  const payload = (data ?? {}) as any;
+  switch (channel) {
+    case 'masterkey.exists':
+      return await invoke<boolean>('masterkey_exists');
+    case 'masterkey.save': {
+      const key = String(payload?.password ?? payload?.key ?? payload ?? '');
+      const result = await invoke('masterkey_save', { key });
+      emit('masterkey-changed', null);
+      return result;
+    }
+    case 'masterkey.match':
+      return await invoke<boolean>('masterkey_match', { key: String(payload?.password ?? payload?.key ?? payload ?? '') });
+    case 'masterkey.delete': {
+      const result = await invoke('masterkey_delete');
+      emit('masterkey-changed', null);
+      return result;
+    }
+    case 'masterkey.change': {
+      const result = await invoke<{ ok: boolean; reason?: string }>('masterkey_change', {
+        oldPassword: String(payload?.oldPassword ?? ''),
+        newPassword: String(payload?.newPassword ?? ''),
+      });
+      if (result?.ok) emit('masterkey-changed', null);
+      return result;
+    }
+    case 'crypto.encrypt':
+      return await invoke<string>('crypto_encrypt', { plaintext: String(payload ?? '') });
+    case 'crypto.decrypt':
+      return await invoke<string>('crypto_decrypt', { ciphertext: String(payload ?? '') });
+    case 'settings.get':
+    case 'settings.reload':
+      return await invoke('config_get', { name: 'settings' });
+    case 'profiles.reload':
+      return await invoke('config_get', { name: 'profiles' });
+    case 'secrets.reload':
+      return await invoke('config_get', { name: 'secrets' });
+    case 'cloud.reload':
+      return await invoke('config_get', { name: 'cloud' });
+    case 'proxies.reload':
+      return await invoke('config_get', { name: 'proxies' });
+    case 'tunnels.reload':
+      return await invoke('config_get', { name: 'tunnels' });
+    case 'tunnels.list':
+      return [];
+    case 'known-hosts.list':
+      return await invoke('known_hosts_list');
+    case 'known-hosts.add':
+      return await invoke('known_hosts_add', {
+        host: String(payload?.host ?? ''),
+        port: payload?.port == null ? null : Number(payload.port),
+        keyType: String(payload?.keyType ?? payload?.key_type ?? ''),
+        base64: String(payload?.base64 ?? ''),
+      });
+    case 'known-hosts.remove':
+      return await invoke('known_hosts_remove', {
+        host: payload?.host ?? null,
+        port: payload?.port == null ? null : Number(payload.port),
+        keyType: payload?.keyType ?? payload?.key_type ?? null,
+      });
+    case 'known-hosts.import':
+      return { added: 0, skipped: 0, file: null };
+    case 'policy.get':
+      return { rules: [], grants: [] };
+    case 'cipher.status':
+      return { current: 2, files: [], legacy: [] };
+    case 'app.startup-error':
+      return null;
+    case 'plugins.getMergedManifest':
+      return pluginManifest;
+    case 'plugins.list':
+      return Object.entries(((pluginManifest as any)?.plugins ?? {})).map(([id, p]: [string, any]) => ({ id, ...p }));
+    default:
+      console.info(`[yaet bridge] invoke('${channel}') not implemented`, data);
+      return null;
+  }
 }
 
 function addListener(
@@ -387,6 +691,36 @@ function removeAllListeners(channel: string): void {
     return;
   }
   listeners.delete(channel);
+}
+
+function configLoadedEvent(name: string): string {
+  return `${name}.loaded`;
+}
+
+function reloadConfig(name: string): Promise<void> {
+  return invoke('config_get', { name })
+    .then((value) => {
+      emit(configLoadedEvent(name), value);
+    })
+    .catch((err) => {
+      console.warn(`[yaet bridge] ${name}.reload failed`, err);
+      emit('error', { category: name, error: String(err) });
+      // Keep the UI responsive: null means "nothing stored / blank config".
+      emit(configLoadedEvent(name), null);
+    });
+}
+
+/**
+ * v1 Electron main pushed every `*.loaded` event once at did-finish-load.
+ * Call this after the Angular app has bootstrapped so all stores have
+ * registered their listeners.
+ */
+export async function loadInitialConfigs(): Promise<void> {
+  if (!isTauriRuntime()) return;
+  const names = ['settings', 'profiles', 'secrets', 'cloud', 'proxies', 'tunnels'];
+  for (const name of names) {
+    await reloadConfig(name);
+  }
 }
 
 export async function initTauriBridge(): Promise<YaetBridge> {
@@ -424,6 +758,10 @@ export async function initTauriBridge(): Promise<YaetBridge> {
     isTauri: inTauri,
     info,
     pty,
+    async listSshProfiles(): Promise<SshProfileInfo[]> {
+      if (!inTauri) return [];
+      return await invoke<SshProfileInfo[]>('profiles_list_ssh');
+    },
     on(channel, callback) {
       return addListener(channel, callback, CORE_ON_CHANNELS);
     },

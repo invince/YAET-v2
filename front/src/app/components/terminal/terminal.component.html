@@ -1,0 +1,82 @@
+<div class="terminal-container" #termContainer>
+  @if (isSsh) {
+  <div class="terminal-toolbar">
+    <button mat-icon-button (click)="openScpExplorer($event)" title="Open File Explorer" class="toolbar-button">
+      <mat-icon>folder_open</mat-icon>
+    </button>
+    <button mat-icon-button (click)="openSearch()" title="Find (Ctrl+Shift+F)" class="toolbar-button">
+      <mat-icon>search</mat-icon>
+    </button>
+    @if (recordingAllowed) {
+    <button mat-icon-button (click)="toggleRecording()" [title]="isRecording ? 'Stop recording' : 'Record session'" class="toolbar-button">
+      <mat-icon [class.recording-active]="isRecording">{{ isRecording ? 'stop_circle' : 'fiber_manual_record' }}</mat-icon>
+    </button>
+    }
+    <button mat-icon-button (click)="toggleBroadcast()" [title]="broadcastInput ? 'Stop broadcasting input' : 'Broadcast input to all terminals'" class="toolbar-button">
+      <mat-icon [class.recording-active]="broadcastInput">cell_tower</mat-icon>
+    </button>
+    <button mat-icon-button (click)="cloneSession()" title="Clone session" class="toolbar-button">
+      <mat-icon>content_copy</mat-icon>
+    </button>
+  </div>
+  }
+  @if (!isSsh) {
+  <button mat-icon-button (click)="openSearch()" title="Find (Ctrl+Shift+F)" class="terminal-search-fab">
+    <mat-icon>search</mat-icon>
+  </button>
+  @if (recordingAllowed) {
+  <button mat-icon-button (click)="toggleRecording()" [title]="isRecording ? 'Stop recording' : 'Record session'" class="terminal-search-fab" style="right: 56px;">
+    <mat-icon>{{ isRecording ? 'stop_circle' : 'fiber_manual_record' }}</mat-icon>
+  </button>
+  }
+  <button mat-icon-button (click)="toggleBroadcast()" [title]="broadcastInput ? 'Stop broadcasting input' : 'Broadcast input to all terminals'" class="terminal-search-fab" style="right: 112px;">
+    <mat-icon>cell_tower</mat-icon>
+  </button>
+  <button mat-icon-button (click)="cloneSession()" title="Clone session" class="terminal-search-fab" style="right: 168px;">
+    <mat-icon>content_copy</mat-icon>
+  </button>
+  }
+  @if (searchVisible) {
+  <div class="terminal-search" (keydown)="onSearchKeydown($event)">
+    <mat-icon class="terminal-search-icon">search</mat-icon>
+    <input #searchInput class="terminal-search-input" type="text" placeholder="Find in terminal"
+      [value]="searchQuery" (input)="onSearchInput($any($event.target).value)"
+      autocomplete="off" spellcheck="false" />
+    <span class="terminal-search-count" [class.terminal-search-count-empty]="searchQuery && searchResultCount === 0">
+      {{ searchResultLabel }}
+    </span>
+    <button mat-icon-button class="terminal-search-button" [class.active]="searchCaseSensitive"
+      title="Match case" (click)="toggleSearchOption('case')">
+      <span class="terminal-search-glyph">Aa</span>
+    </button>
+    <button mat-icon-button class="terminal-search-button" [class.active]="searchWholeWord"
+      title="Match whole word" (click)="toggleSearchOption('word')">
+      <span class="terminal-search-glyph">ab</span>
+    </button>
+    <button mat-icon-button class="terminal-search-button" [class.active]="searchRegex"
+      title="Use regular expression" (click)="toggleSearchOption('regex')">
+      <span class="terminal-search-glyph">.*</span>
+    </button>
+    <button mat-icon-button class="terminal-search-button" title="Previous match (Shift+Enter)"
+      (click)="findPrevious()">
+      <mat-icon>keyboard_arrow_up</mat-icon>
+    </button>
+    <button mat-icon-button class="terminal-search-button" title="Next match (Enter)" (click)="findNext()">
+      <mat-icon>keyboard_arrow_down</mat-icon>
+    </button>
+    <button mat-icon-button class="terminal-search-button" title="Close (Esc)" (click)="closeSearch()">
+      <mat-icon>close</mat-icon>
+    </button>
+  </div>
+  }
+  <div #term id="term">
+    <!-- xterm.js will insert its DOM here -->
+
+<!--    xterm's scrollbar is too hard to manipulate we create our own custom to override it -->
+    <div class="terminal-scrollbar" #scrollbar
+      (mousedown)="onScrollbarTrackMouseDown($event)">
+      <div class="terminal-scrollbar-thumb" #scrollbarThumb
+        (mousedown)="onScrollbarThumbMouseDown($event)"></div>
+    </div>
+  </div>
+</div>

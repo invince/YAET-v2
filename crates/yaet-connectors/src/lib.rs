@@ -1,3 +1,14 @@
 pub mod local;
+pub mod pool;
 
 pub use local::{LocalPty, PtyError, PtyOptions};
+pub use pool::{retryable_error, run_pooled, SshLease, SshPool, SshPoolStats};
+
+pub mod ssh;
+
+pub use ssh::{
+    build_sudo_command, shell_quote, ExecOutput, HostKeyProbe, LocalPortForward, RemoteEntry,
+    RemoteMetadata, RemotePortForward, SftpClient, SshClient, SshConfig, SshConnection, SshError,
+    SshProxyConfig, SshPty, SshPtyCommand, SshPtyEvent, SshPtyOptions, SshStream, StreamCapture,
+    TrustedHostKey,
+};

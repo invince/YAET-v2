@@ -1,7 +1,8 @@
-# YAET v2（Tauri）重写方案
+# Yet Another Endpoint Toolkit（YAET）v2（Tauri）重写方案
 
 > 状态：草案（可在实施中迭代）
 > 仓库：`YAET-v2`（独立仓库，v1 代码在 `YAET`，当前分支 `develop-tauri` 仅作参考与试验）
+> 命名：v2 全称 **Yet Another Endpoint Toolkit**（保留 `YAET` 缩写）；v1 仍是 Electron 应用，保留 **Yet Another Electron Terminal** 全称。
 > 日期：2026-12-27
 
 ## 1. 背景与目标
@@ -196,7 +197,7 @@ D6 说明：v1 的 RDP/VNC 后端插件只是 WebSocket/协议代理，实际解
 
 ## 10. 开放问题（实施前需拍板）
 
-1. 应用显示名（暂定 `YAET`）、更新签名密钥托管与发布仓库 / 渠道。
+1. 应用显示名已定：**Yet Another Endpoint Toolkit（YAET）**；更新签名密钥托管与发布仓库 / 渠道仍待定。
 2. macOS e2e 策略与三平台 CI 矩阵/构建机。
 3. v1 功能范围的"必须对等"清单，以及可延期项（例如云同步/示例插件/某些协议）。
 4. D6 退路触发条件：VNC 在 M0/M6 spike 中编码覆盖/延迟/CPU 达到什么阈值时退回前端 noVNC 渲染。

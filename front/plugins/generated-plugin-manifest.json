@@ -1,0 +1,337 @@
+{
+  "version": 1,
+  "plugins": {
+    "ftp-file-explorer": {
+      "name": "FTP File Explorer",
+      "version": "1.0.0",
+      "category": "FILE_EXPLORER",
+      "profileType": "FTP_FILE_EXPLORER",
+      "source": "bundled",
+      "openNewTab": true,
+      "frontendEntry": "plugins/ftp-file-explorer/frontend/ftp.plugin.ts",
+      "frontend": {
+        "entry": "./frontend/ftp.plugin.ts",
+        "profileFormElement": "",
+        "sessionElement": ""
+      },
+      "ipcChannels": {
+        "send": [],
+        "invoke": [
+          "session.fe.ftp.register"
+        ],
+        "on": []
+      },
+      "supportedAuthTypes": [
+        "login",
+        "secret"
+      ],
+      "secretTypes": [
+        "LOGIN_PASSWORD",
+        "PASSWORD_ONLY"
+      ]
+    },
+    "rdp-remote-desktop": {
+      "name": "RDP Remote Desktop",
+      "version": "1.0.0",
+      "category": "REMOTE_DESKTOP",
+      "profileType": "RDP_REMOTE_DESKTOP",
+      "source": "bundled",
+      "openNewTab": false,
+      "frontendEntry": "plugins/rdp-remote-desktop/frontend/rdp.plugin.ts",
+      "frontend": {
+        "entry": "./frontend/rdp.plugin.ts",
+        "profileFormElement": "",
+        "sessionElement": ""
+      },
+      "ipcChannels": {
+        "send": [
+          "session.open.rd.rdp",
+          "session.disconnect.rd.rdp"
+        ],
+        "invoke": [
+          "session.open.rd.rdp.wasm"
+        ],
+        "on": []
+      },
+      "supportedAuthTypes": [],
+      "secretTypes": []
+    },
+    "samba-file-explorer": {
+      "name": "Samba File Explorer",
+      "version": "1.0.0",
+      "category": "FILE_EXPLORER",
+      "profileType": "SAMBA_FILE_EXPLORER",
+      "source": "bundled",
+      "openNewTab": true,
+      "frontendEntry": "plugins/samba-file-explorer/frontend/samba.plugin.ts",
+      "frontend": {
+        "entry": "./frontend/samba.plugin.ts",
+        "profileFormElement": "",
+        "sessionElement": ""
+      },
+      "ipcChannels": {
+        "send": [],
+        "invoke": [
+          "session.fe.samba.register"
+        ],
+        "on": []
+      },
+      "supportedAuthTypes": [
+        "login"
+      ],
+      "secretTypes": [
+        "LOGIN_PASSWORD",
+        "PASSWORD_ONLY"
+      ]
+    },
+    "scp-file-explorer": {
+      "name": "SCP File Explorer",
+      "version": "1.0.0",
+      "category": "FILE_EXPLORER",
+      "profileType": "SCP_FILE_EXPLORER",
+      "source": "bundled",
+      "openNewTab": true,
+      "frontendEntry": "plugins/scp-file-explorer/frontend/scp.plugin.ts",
+      "frontend": {
+        "entry": "./frontend/scp.plugin.ts",
+        "profileFormElement": "",
+        "sessionElement": ""
+      },
+      "ipcChannels": {
+        "send": [],
+        "invoke": [
+          "session.fe.scp.register"
+        ],
+        "on": []
+      },
+      "supportedAuthTypes": [
+        "login",
+        "secret"
+      ],
+      "secretTypes": [
+        "LOGIN_PASSWORD",
+        "PASSWORD_ONLY",
+        "SSH_KEY"
+      ]
+    },
+    "serial-terminal": {
+      "name": "Serial Port Terminal",
+      "version": "1.0.0",
+      "category": "TERMINAL",
+      "profileType": "SERIAL_TERMINAL",
+      "source": "bundled",
+      "openNewTab": true,
+      "frontendEntry": "",
+      "frontend": {
+        "entry": "",
+        "profileFormElement": "",
+        "sessionElement": ""
+      },
+      "ipcChannels": {
+        "send": [
+          "session.open.terminal.serial",
+          "session.close.terminal.serial"
+        ],
+        "invoke": [
+          "serial.list-ports"
+        ],
+        "on": [
+          "session.disconnect.terminal.serial"
+        ]
+      },
+      "supportedAuthTypes": [
+        "N/A"
+      ],
+      "secretTypes": []
+    },
+    "sftp-file-explorer": {
+      "name": "SFTP File Explorer",
+      "version": "1.0.0",
+      "category": "FILE_EXPLORER",
+      "profileType": "SFTP_FILE_EXPLORER",
+      "source": "bundled",
+      "openNewTab": true,
+      "frontendEntry": "plugins/sftp-file-explorer/frontend/sftp.plugin.ts",
+      "frontend": {
+        "entry": "./frontend/sftp.plugin.ts",
+        "profileFormElement": "",
+        "sessionElement": ""
+      },
+      "ipcChannels": {
+        "send": [],
+        "invoke": [
+          "session.fe.sftp.register"
+        ],
+        "on": []
+      },
+      "supportedAuthTypes": [
+        "login",
+        "secret"
+      ],
+      "secretTypes": [
+        "LOGIN_PASSWORD",
+        "PASSWORD_ONLY",
+        "SSH_KEY"
+      ]
+    },
+    "ssh-terminal": {
+      "name": "SSH Terminal",
+      "version": "1.0.0",
+      "category": "TERMINAL",
+      "profileType": "SSH_TERMINAL",
+      "source": "bundled",
+      "openNewTab": true,
+      "frontendEntry": "",
+      "frontend": {
+        "entry": "",
+        "profileFormElement": "",
+        "sessionElement": ""
+      },
+      "ipcChannels": {
+        "send": [
+          "session.open.terminal.ssh",
+          "session.close.terminal.ssh"
+        ],
+        "invoke": [
+          "session.metrics.ssh"
+        ],
+        "on": [
+          "session.disconnect.terminal.ssh",
+          "ssh.hostkey.prompt"
+        ]
+      },
+      "supportedAuthTypes": [
+        "N/A",
+        "login",
+        "secret"
+      ],
+      "secretTypes": [
+        "LOGIN_PASSWORD",
+        "SSH_KEY"
+      ]
+    },
+    "telnet-terminal": {
+      "name": "Telnet Terminal",
+      "version": "1.0.0",
+      "category": "TERMINAL",
+      "profileType": "TELNET_TERMINAL",
+      "source": "bundled",
+      "openNewTab": true,
+      "frontendEntry": "",
+      "frontend": {
+        "entry": "",
+        "profileFormElement": "",
+        "sessionElement": ""
+      },
+      "ipcChannels": {
+        "send": [
+          "session.open.terminal.telnet",
+          "session.close.terminal.telnet"
+        ],
+        "invoke": [],
+        "on": []
+      },
+      "supportedAuthTypes": [
+        "N/A",
+        "login",
+        "secret"
+      ],
+      "secretTypes": [
+        "LOGIN_PASSWORD",
+        "PASSWORD_ONLY"
+      ]
+    },
+    "vnc-remote-desktop": {
+      "name": "VNC Remote Desktop",
+      "version": "1.0.0",
+      "category": "REMOTE_DESKTOP",
+      "profileType": "VNC_REMOTE_DESKTOP",
+      "source": "bundled",
+      "openNewTab": true,
+      "frontendEntry": "plugins/vnc-remote-desktop/frontend/vnc.plugin.ts",
+      "frontend": {
+        "entry": "./frontend/vnc.plugin.ts",
+        "profileFormElement": "",
+        "sessionElement": ""
+      },
+      "ipcChannels": {
+        "send": [],
+        "invoke": [
+          "session.open.rd.vnc"
+        ],
+        "on": [
+          "session.connect.rd.vnc",
+          "session.disconnect.rd.vnc"
+        ]
+      },
+      "supportedAuthTypes": [
+        "login",
+        "secret"
+      ],
+      "secretTypes": [
+        "PASSWORD_ONLY"
+      ]
+    },
+    "winrm-terminal": {
+      "name": "WinRM Terminal",
+      "version": "1.0.0",
+      "category": "TERMINAL",
+      "profileType": "WIN_RM_TERMINAL",
+      "source": "bundled",
+      "openNewTab": true,
+      "frontendEntry": "",
+      "frontend": {
+        "entry": "",
+        "profileFormElement": "",
+        "sessionElement": ""
+      },
+      "ipcChannels": {
+        "send": [
+          "session.open.terminal.winrm",
+          "session.close.terminal.winrm"
+        ],
+        "invoke": [],
+        "on": []
+      },
+      "supportedAuthTypes": [
+        "N/A",
+        "login",
+        "secret"
+      ],
+      "secretTypes": [
+        "LOGIN_PASSWORD"
+      ]
+    }
+  },
+  "ipc": {
+    "send": [
+      "session.open.rd.rdp",
+      "session.disconnect.rd.rdp",
+      "session.open.terminal.serial",
+      "session.close.terminal.serial",
+      "session.open.terminal.ssh",
+      "session.close.terminal.ssh",
+      "session.open.terminal.telnet",
+      "session.close.terminal.telnet",
+      "session.open.terminal.winrm",
+      "session.close.terminal.winrm"
+    ],
+    "invoke": [
+      "session.fe.ftp.register",
+      "session.open.rd.rdp.wasm",
+      "session.fe.samba.register",
+      "session.fe.scp.register",
+      "serial.list-ports",
+      "session.fe.sftp.register",
+      "session.metrics.ssh",
+      "session.open.rd.vnc"
+    ],
+    "on": [
+      "session.disconnect.terminal.serial",
+      "session.disconnect.terminal.ssh",
+      "ssh.hostkey.prompt",
+      "session.connect.rd.vnc",
+      "session.disconnect.rd.vnc"
+    ]
+  }
+}

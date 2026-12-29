@@ -2,6 +2,7 @@ import {
   AfterViewInit,
   Component,
   ElementRef,
+  Input,
   NgZone,
   OnDestroy,
   ViewChild,
@@ -76,6 +77,9 @@ function newSessionId(): string {
 })
 export class TerminalComponent implements AfterViewInit, OnDestroy {
   @ViewChild('host', { static: true }) host!: ElementRef<HTMLDivElement>;
+  @Input() mode: 'local' | 'ssh' = 'local';
+  @Input() profileId: string | null = null;
+  @Input() profileName: string | null = null;
 
   readonly status = signal('starting…');
   readonly renderer = signal('renderer: …');
@@ -157,21 +161,36 @@ export class TerminalComponent implements AfterViewInit, OnDestroy {
       return;
     }
 
-    this.status.set('opening shell…');
-
     const initialCols = terminal.cols || 80;
     const initialRows = terminal.rows || 24;
     try {
-      await window.yaet.pty.open(
-        {
-          id: this.sessionId,
-          cols: initialCols,
-          rows: initialRows,
-        },
-        (event) => {
-          this.zone.run(() => this.handlePtyEvent(event));
-        },
-      );
+      if (this.mode === 'ssh') {
+        this.status.set('opening ssh…');
+        await window.yaet.pty.openSsh(
+          {
+            id: this.sessionId,
+            cols: initialCols,
+            rows: initialRows,
+            profileId: this.profileId,
+            profileName: this.profileName,
+          },
+          (event) => {
+            this.zone.run(() => this.handlePtyEvent(event));
+          },
+        );
+      } else {
+        this.status.set('opening shell…');
+        await window.yaet.pty.open(
+          {
+            id: this.sessionId,
+            cols: initialCols,
+            rows: initialRows,
+          },
+          (event) => {
+            this.zone.run(() => this.handlePtyEvent(event));
+          },
+        );
+      }
       this.ready = true;
       this.status.set('connected');
       const fitted = fitAddon.proposeDimensions();
@@ -180,7 +199,7 @@ export class TerminalComponent implements AfterViewInit, OnDestroy {
       }
     } catch (err) {
       this.status.set(`failed: ${String(err)}`);
-      terminal.writeln(`\r\n[failed to open local terminal] ${String(err)}`);
+      terminal.writeln(`\r\n[failed to open terminal] ${String(err)}`);
     }
   }
 

@@ -1,6 +1,6 @@
 {
   "name": "yaet",
-  "version": "0.1.0",
+  "version": "8.3.0",
   "private": true,
   "scripts": {
     "dev": "tauri dev",
@@ -8,10 +8,12 @@
     "front:start": "npm --prefix front run start",
     "front:build": "npm --prefix front run build",
     "front:install": "npm --prefix front ci",
-    "test:rust": "cargo test -p yaet-core -p yaet-connectors",
-    "check": "cargo check -p yaet-core -p yaet-connectors && npm --prefix front run build"
+    "test:rust": "cargo test -p yaet-core -p yaet-cipher -p yaet-keyring -p yaet-connectors -p yaet-policy -p yaet-audit -p yaet-exec -p yaet-tools -p yaet-session",
+    "check": "cargo check -p yaet-core -p yaet-cipher -p yaet-keyring -p yaet-connectors -p yaet-policy -p yaet-audit -p yaet-exec -p yaet-tools && npm --prefix front run build",
+    "test:cipher-js": "node scripts/verify-cipher-fixtures.cjs"
   },
   "devDependencies": {
-    "@tauri-apps/cli": "^2.0.0"
+    "@tauri-apps/cli": "^2.0.0",
+    "crypto-js": "^4.2.0"
   }
 }

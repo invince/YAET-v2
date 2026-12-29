@@ -2,6 +2,13 @@
 resolver = "2"
 members = [
   "crates/yaet-core",
+  "crates/yaet-cipher",
+  "crates/yaet-keyring",
+  "crates/yaet-policy",
+  "crates/yaet-audit",
+  "crates/yaet-exec",
+  "crates/yaet-tools",
+  "crates/yaet-session",
   "crates/yaet-connectors",
   "src-tauri",
 ]
@@ -10,3 +17,12 @@ members = [
 version = "0.1.0"
 edition = "2021"
 license = "MIT"
+
+[profile.dev.package.pbkdf2]
+opt-level = 3
+
+[profile.dev.package.sha2]
+opt-level = 3
+
+[profile.dev.package.hmac]
+opt-level = 3

@@ -1,0 +1,596 @@
+use serde_json::{json, Map, Value};
+
+use crate::context::{
+    assert_profile_connection_args, list_ssh_profiles, resolve_agent_profile_config, ToolContext,
+};
+use crate::error::ToolError;
+use crate::local;
+use crate::remote;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ToolKind {
+    SshExecute,
+    SshSudoExecute,
+    YaetProfiles,
+    ScpListFiles,
+    ScpReadFile,
+    ScpWriteFile,
+    ScpDeleteFile,
+    ScpStat,
+    ScpRename,
+    ScpMkdir,
+    ScpChmod,
+    LocalExecute,
+    ExecDetach,
+    ExecRead,
+    ExecKill,
+    SessionAttach,
+    SessionSend,
+    SessionRead,
+    SessionClose,
+    SessionList,
+    YaetKnownHosts,
+}
+
+#[derive(Debug, Clone)]
+pub struct Tool {
+    pub name: &'static str,
+    pub description: &'static str,
+    pub input_schema: Value,
+    pub kind: ToolKind,
+}
+
+impl Tool {
+    pub fn properties(&self) -> Vec<String> {
+        self.input_schema
+            .get("properties")
+            .and_then(Value::as_object)
+            .map(|obj| obj.keys().cloned().collect())
+            .unwrap_or_default()
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct ToolRegistry {
+    context: ToolContext,
+    tools: Vec<Tool>,
+}
+
+impl ToolRegistry {
+    pub fn new(context: ToolContext) -> Self {
+        Self {
+            context,
+            tools: shared_tool_definitions(),
+        }
+    }
+
+    pub fn context(&self) -> &ToolContext {
+        &self.context
+    }
+
+    pub fn tools(&self) -> &[Tool] {
+        &self.tools
+    }
+
+    pub fn len(&self) -> usize {
+        self.tools.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.tools.is_empty()
+    }
+
+    pub fn find(&self, name: &str) -> Option<&Tool> {
+        self.tools.iter().find(|t| t.name == name)
+    }
+
+    pub fn names(&self) -> Vec<&'static str> {
+        self.tools.iter().map(|t| t.name).collect()
+    }
+
+    pub async fn call(&self, name: &str, args: Value) -> Result<Value, ToolError> {
+        let tool = self
+            .find(name)
+            .ok_or_else(|| ToolError::new("UNKNOWN_TOOL", format!("Unknown tool '{name}'")))?;
+        dispatch(tool.kind, &self.context, args).await
+    }
+}
+
+fn profile_properties() -> Value {
+    json!({
+        "profileId": {
+            "type": "string",
+            "description": "YAET profile id (from yaet_profiles). Preferred stable identifier; overrides profileName."
+        },
+        "profileName": {
+            "type": "string",
+            "description": "YAET profile name. Resolves credentials from the encrypted YAET store. Ignored if profileId is given."
+        }
+    })
+}
+
+fn object_schema(extra: Value, required: &[&str], additional_properties: Option<bool>) -> Value {
+    let mut props = Map::new();
+    if let Some(obj) = profile_properties().as_object() {
+        for (k, v) in obj {
+            props.insert(k.clone(), v.clone());
+        }
+    }
+    if let Some(obj) = extra.as_object() {
+        for (k, v) in obj {
+            props.insert(k.clone(), v.clone());
+        }
+    }
+    let mut schema = json!({
+        "type": "object",
+        "properties": props,
+        "required": required,
+    });
+    if let Some(additional) = additional_properties {
+        schema["additionalProperties"] = json!(additional);
+    }
+    schema
+}
+
+fn plain_schema(props: Value, required: &[&str], additional_properties: Option<bool>) -> Value {
+    let mut schema = json!({
+        "type": "object",
+        "properties": props,
+        "required": required,
+    });
+    if let Some(additional) = additional_properties {
+        schema["additionalProperties"] = json!(additional);
+    }
+    schema
+}
+
+fn exec_schema(description: &str) -> Value {
+    object_schema(
+        json!({
+            "command": { "type": "string", "description": description },
+            "timeoutSeconds": { "type": "number", "description": "Seconds to wait before timing out (default: 30).", "default": 30 },
+            "capture": { "type": "string", "enum": ["truncate", "disk"], "description": "truncate (default) keeps the first max bytes; disk also spills full output and returns outputId.", "default": "truncate" }
+        }),
+        &["command"],
+        None,
+    )
+}
+
+fn scp_schema(extra: Value, required: &[&str]) -> Value {
+    object_schema(extra, required, None)
+}
+
+pub fn shared_tool_definitions() -> Vec<Tool> {
+    vec![
+        Tool {
+            name: "ssh_execute",
+            description: "Execute a command on a remote server via SSH. Requires profileId or profileName; credentials never pass through the agent.",
+            input_schema: exec_schema("Command to execute on the remote server"),
+            kind: ToolKind::SshExecute,
+        },
+        Tool {
+            name: "ssh_sudo_execute",
+            description: "Execute a sudo command on a remote server via SSH. Reuses the resolved profile password for sudo; requires profileId or profileName.",
+            input_schema: exec_schema("Sudo command to execute"),
+            kind: ToolKind::SshSudoExecute,
+        },
+        Tool {
+            name: "yaet_profiles",
+            description: "List available SSH/SFTP profiles stored in YAET. Prefer the returned id with profileId on ssh_/scp_ tools; profileName is also accepted.",
+            input_schema: plain_schema(json!({}), &[], None),
+            kind: ToolKind::YaetProfiles,
+        },
+        Tool {
+            name: "scp_list_files",
+            description: "List files in a remote directory via SFTP/SCP. Prefer profileId from yaet_profiles, or use profileName.",
+            input_schema: scp_schema(
+                json!({
+                    "path": { "type": "string", "description": "Remote directory path (default: /).", "default": "/" },
+                    "limit": { "type": "number", "description": "Max entries to return (default: 200).", "default": 200 },
+                    "offset": { "type": "number", "description": "Entries to skip (default: 0).", "default": 0 },
+                    "sort": { "type": "string", "enum": ["name", "size", "mtime"], "default": "name" }
+                }),
+                &[],
+            ),
+            kind: ToolKind::ScpListFiles,
+        },
+        Tool {
+            name: "scp_read_file",
+            description: "Read a remote file content via SFTP/SCP. Prefer profileId from yaet_profiles, or use profileName.",
+            input_schema: scp_schema(
+                json!({
+                    "path": { "type": "string", "description": "Remote absolute path starting with /" },
+                    "offset": { "type": "number", "description": "Byte offset to start reading from (default: 0)", "default": 0 },
+                    "maxBytes": { "type": "number", "description": "Maximum bytes to return (default 64 KiB)", "default": 65536 },
+                    "encoding": { "type": "string", "enum": ["utf8", "base64"], "description": "Text encoding (default utf8)", "default": "utf8" }
+                }),
+                &["path"],
+            ),
+            kind: ToolKind::ScpReadFile,
+        },
+        Tool {
+            name: "scp_write_file",
+            description: "Write content to a remote file via SFTP/SCP. Existing files fail atomically with FILE_EXISTS unless overwrite:true is passed.",
+            input_schema: scp_schema(
+                json!({
+                    "path": { "type": "string", "description": "Remote absolute path starting with /" },
+                    "content": { "type": "string", "description": "File content to write" },
+                    "encoding": { "type": "string", "enum": ["utf8", "base64"], "description": "Text encoding (default utf8)", "default": "utf8" },
+                    "overwrite": { "type": "boolean", "description": "Replace an existing file (default false)", "default": false },
+                    "mode": { "type": "string", "description": "Optional safe octal mode" }
+                }),
+                &["path", "content"],
+            ),
+            kind: ToolKind::ScpWriteFile,
+        },
+        Tool {
+            name: "scp_delete_file",
+            description: "Delete a remote file via SFTP/SCP. Prefer profileId from yaet_profiles, or use profileName.",
+            input_schema: scp_schema(
+                json!({
+                    "path": { "type": "string", "description": "Remote absolute file path starting with /" }
+                }),
+                &["path"],
+            ),
+            kind: ToolKind::ScpDeleteFile,
+        },
+        Tool {
+            name: "scp_stat",
+            description: "Read remote file or directory metadata via SFTP/SCP. Prefer profileId from yaet_profiles, or use profileName.",
+            input_schema: scp_schema(
+                json!({
+                    "path": { "type": "string", "description": "Remote absolute path starting with /" }
+                }),
+                &["path"],
+            ),
+            kind: ToolKind::ScpStat,
+        },
+        Tool {
+            name: "scp_rename",
+            description: "Rename or move a remote file/directory via SFTP/SCP. Provide absolute target OR newName in the same directory.",
+            input_schema: scp_schema(
+                json!({
+                    "source": { "type": "string", "description": "Existing remote absolute path starting with /." },
+                    "target": { "type": "string", "description": "Optional absolute destination path. Takes precedence over newName." },
+                    "newName": { "type": "string", "description": "Optional new name inside the source directory." }
+                }),
+                &["source"],
+            ),
+            kind: ToolKind::ScpRename,
+        },
+        Tool {
+            name: "scp_mkdir",
+            description: "Create a remote directory via SFTP/SCP. Idempotent when recursive and directory already exists.",
+            input_schema: scp_schema(
+                json!({
+                    "path": { "type": "string", "description": "Remote absolute directory path starting with /." },
+                    "recursive": { "type": "boolean", "description": "Create missing parent directories (default: true).", "default": true }
+                }),
+                &["path"],
+            ),
+            kind: ToolKind::ScpMkdir,
+        },
+        Tool {
+            name: "scp_chmod",
+            description: "Set remote file or directory permissions via SFTP/SCP using a safe mode whitelist.",
+            input_schema: scp_schema(
+                json!({
+                    "path": { "type": "string", "description": "Remote absolute path starting with /." },
+                    "mode": { "type": "string", "description": "Safe octal mode such as '644' or '0755'." }
+                }),
+                &["path", "mode"],
+            ),
+            kind: ToolKind::ScpChmod,
+        },
+        Tool {
+            name: "local_execute",
+            description: "Execute a command on the local machine. Returns {ok, exitCode, stdout, stderr, truncated, totalBytes}; a nonzero exit code is NOT an error (ok stays true).",
+            input_schema: plain_schema(
+                json!({
+                    "command": { "type": "string", "description": "Command to execute" },
+                    "cwd": { "type": "string", "description": "Working directory (default: process cwd)" },
+                    "timeoutSeconds": { "type": "number", "description": "Seconds to wait before timing out (default: 30).", "default": 30 },
+                    "capture": { "type": "string", "enum": ["truncate", "disk"], "description": "truncate (default) or disk spill.", "default": "truncate" }
+                }),
+                &["command"],
+                None,
+            ),
+            kind: ToolKind::LocalExecute,
+        },
+        Tool {
+            name: "exec_detach",
+            description: "Start a local command in the background and return its tracked pid. Use exec_read and exec_kill with the pid.",
+            input_schema: plain_schema(
+                json!({
+                    "command": { "type": "string", "description": "Command to run with the local shell" },
+                    "cwd": { "type": "string", "description": "Working directory for the command" },
+                    "env": { "type": "object", "additionalProperties": { "type": "string" }, "description": "Optional environment variables" }
+                }),
+                &["command"],
+                Some(false),
+            ),
+            kind: ToolKind::ExecDetach,
+        },
+        Tool {
+            name: "exec_read",
+            description: "Page through captured output for a pid from exec_detach or outputId from a capture:\"disk\" exec result.",
+            input_schema: plain_schema(
+                json!({
+                    "pid": { "type": "integer", "description": "pid returned by exec_detach" },
+                    "outputId": { "type": "string", "description": "outputId returned by a capture:\"disk\" exec result" },
+                    "stream": { "type": "string", "enum": ["stdout", "stderr"], "default": "stdout" },
+                    "offset": { "type": "integer", "default": 0 },
+                    "limitBytes": { "type": "integer", "description": "Maximum bytes to return (default 64 KiB)" }
+                }),
+                &[],
+                Some(false),
+            ),
+            kind: ToolKind::ExecRead,
+        },
+        Tool {
+            name: "exec_kill",
+            description: "Terminate a local pid returned by exec_detach. Refuses pids this process did not spawn.",
+            input_schema: plain_schema(
+                json!({
+                    "pid": { "type": "integer", "description": "pid returned by exec_detach" },
+                    "timeoutSeconds": { "type": "number", "description": "Seconds to wait for SIGTERM before SIGKILL (default 3)", "default": 3 }
+                }),
+                &["pid"],
+                Some(false),
+            ),
+            kind: ToolKind::ExecKill,
+        },
+        Tool {
+            name: "session_attach",
+            description: "Open a stateful interactive PTY session and return the first captured output. Prefer profileId/profileName for SSH.",
+            input_schema: plain_schema(
+                json!({
+                    "target": { "type": "string", "enum": ["ssh", "local"], "description": "Terminal target. Default: ssh when a profile is given, local otherwise." },
+                    "profileId": { "type": "string", "description": "YAET profile id from yaet_profiles." },
+                    "profileName": { "type": "string", "description": "YAET profile name for SSH." },
+                    "rows": { "type": "number", "default": 24 },
+                    "cols": { "type": "number", "default": 80 },
+                    "cwd": { "type": "string", "description": "Local terminal working directory." },
+                    "terminalExec": { "type": "string", "description": "Local shell executable." },
+                    "initCmd": { "type": "string", "description": "Optional shell command sent immediately after opening." },
+                    "command": { "type": "string", "description": "Optional first command to send." },
+                    "waitSeconds": { "type": "number", "default": 1 },
+                    "idleMs": { "type": "number", "default": 400 }
+                }),
+                &[],
+                Some(false),
+            ),
+            kind: ToolKind::SessionAttach,
+        },
+        Tool {
+            name: "session_send",
+            description: "Send input to an attached PTY session.",
+            input_schema: plain_schema(
+                json!({
+                    "sessionId": { "type": "string", "description": "Session id from session_attach or session_list" },
+                    "input": { "type": "string", "description": "Text to send to the PTY" },
+                    "enter": { "type": "boolean", "description": "Append Enter after input (default true)", "default": true }
+                }),
+                &["sessionId", "input"],
+                Some(false),
+            ),
+            kind: ToolKind::SessionSend,
+        },
+        Tool {
+            name: "session_read",
+            description: "Read buffered output from an attached PTY session.",
+            input_schema: plain_schema(
+                json!({
+                    "sessionId": { "type": "string", "description": "Session id from session_attach or session_list" },
+                    "waitSeconds": { "type": "number", "description": "Seconds to wait for new output (default 1)", "default": 1 },
+                    "idleMs": { "type": "number", "description": "Quiet ms considered idle", "default": 400 }
+                }),
+                &["sessionId"],
+                Some(false),
+            ),
+            kind: ToolKind::SessionRead,
+        },
+        Tool {
+            name: "session_close",
+            description: "Close an attached PTY session.",
+            input_schema: plain_schema(
+                json!({
+                    "sessionId": { "type": "string", "description": "Session id to close" }
+                }),
+                &["sessionId"],
+                Some(false),
+            ),
+            kind: ToolKind::SessionClose,
+        },
+        Tool {
+            name: "session_list",
+            description: "List open PTY sessions you can access.",
+            input_schema: plain_schema(json!({}), &[], Some(false)),
+            kind: ToolKind::SessionList,
+        },
+        Tool {
+            name: "yaet_known_hosts",
+            description: "Inspect or pin SSH host keys. action=list shows pinned keys; action=probe connects once and returns the presented key; action=pin stores the key only if the supplied SHA256 matches.",
+            input_schema: plain_schema(
+                json!({
+                    "action": { "type": "string", "enum": ["list", "probe", "pin"], "description": "list pinned keys, probe the server, or pin a confirmed fingerprint" },
+                    "profileId": { "type": "string", "description": "YAET profile id (from yaet_profiles)." },
+                    "profileName": { "type": "string", "description": "YAET profile name. Ignored if profileId is given." },
+                    "fingerprint": { "type": "string", "description": "Required for action:\"pin\". The SHA256:<base64> fingerprint confirmed out of band." },
+                    "comment": { "type": "string", "description": "Optional comment stored with a pinned key." }
+                }),
+                &["action"],
+                None,
+            ),
+            kind: ToolKind::YaetKnownHosts,
+        },
+    ]
+}
+
+async fn dispatch(kind: ToolKind, ctx: &ToolContext, args: Value) -> Result<Value, ToolError> {
+    match kind {
+        ToolKind::LocalExecute => local::local_execute(ctx, &args).await,
+        ToolKind::YaetProfiles => {
+            let profiles = list_ssh_profiles(ctx)?;
+            Ok(json!({ "profiles": profiles }))
+        }
+        ToolKind::YaetKnownHosts => known_hosts(ctx, &args).await,
+        ToolKind::SshExecute
+        | ToolKind::SshSudoExecute
+        | ToolKind::ScpListFiles
+        | ToolKind::ScpReadFile
+        | ToolKind::ScpWriteFile
+        | ToolKind::ScpDeleteFile
+        | ToolKind::ScpStat
+        | ToolKind::ScpRename
+        | ToolKind::ScpMkdir
+        | ToolKind::ScpChmod => {
+            assert_profile_connection_args(&args)?;
+            let config = resolve_agent_profile_config(&args, ctx)?;
+            match kind {
+                ToolKind::SshExecute => remote::ssh_execute(ctx, &config, &args).await,
+                ToolKind::SshSudoExecute => remote::ssh_sudo_execute(ctx, &config, &args).await,
+                ToolKind::ScpListFiles => Ok(remote::scp_list_files(ctx, &config, &args).await),
+                ToolKind::ScpReadFile => Ok(remote::scp_read_file(ctx, &config, &args).await),
+                ToolKind::ScpWriteFile => Ok(remote::scp_write_file(ctx, &config, &args).await),
+                ToolKind::ScpDeleteFile => Ok(remote::scp_delete_file(ctx, &config, &args).await),
+                ToolKind::ScpStat => Ok(remote::scp_stat(ctx, &config, &args).await),
+                ToolKind::ScpRename => Ok(remote::scp_rename(ctx, &config, &args).await),
+                ToolKind::ScpMkdir => Ok(remote::scp_mkdir(ctx, &config, &args).await),
+                ToolKind::ScpChmod => Ok(remote::scp_chmod(ctx, &config, &args).await),
+                _ => unreachable!(),
+            }
+        }
+        ToolKind::SessionAttach => {
+            assert_profile_connection_args(&args)?;
+            let has_profile = args
+                .get("profileId")
+                .and_then(Value::as_str)
+                .is_some_and(|s| !s.is_empty())
+                || args
+                    .get("profileName")
+                    .and_then(Value::as_str)
+                    .is_some_and(|s| !s.is_empty());
+            if has_profile {
+                let _config = resolve_agent_profile_config(&args, ctx)?;
+            }
+            Err(ToolError::new(
+                "CONNECTOR_UNAVAILABLE",
+                "Session connectors are not available in this build yet",
+            ))
+        }
+        ToolKind::ExecRead => local::exec_read_output(&args),
+        ToolKind::SessionList => Ok(json!({ "ok": true, "sessions": [], "total": 0 })),
+        ToolKind::ExecDetach | ToolKind::ExecKill => Err(ToolError::new(
+            "NOT_IMPLEMENTED",
+            "Detached job lifecycle is not available in this build",
+        )),
+        ToolKind::SessionSend | ToolKind::SessionRead | ToolKind::SessionClose => {
+            Err(ToolError::new(
+                "CONNECTOR_UNAVAILABLE",
+                "Session connectors are not available in this build yet",
+            ))
+        }
+    }
+}
+
+fn normalize_fingerprint(raw: &str) -> Result<Option<String>, ToolError> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Ok(None);
+    }
+    let mut bare = trimmed;
+    if bare.len() >= 7 && bare[..7].eq_ignore_ascii_case("sha256:") {
+        bare = &bare[7..];
+    }
+    let bare = bare.trim_end_matches('=');
+    let valid_len = (40..=50).contains(&bare.len());
+    let valid_chars = bare
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || c == '+' || c == '/');
+    if !valid_len || !valid_chars {
+        return Err(ToolError::default_code(format!(
+            "Fingerprint must be in SHA256:<base64> form — got '{raw}'"
+        )));
+    }
+    Ok(Some(bare.to_string()))
+}
+
+async fn known_hosts(ctx: &ToolContext, args: &Value) -> Result<Value, ToolError> {
+    assert_profile_connection_args(args)?;
+    let action = args.get("action").and_then(Value::as_str).unwrap_or("");
+    if action == "list" {
+        let store = yaet_core::KnownHosts::new(&ctx.config_dir);
+        let entries: Vec<Value> = store
+            .list()
+            .map_err(|err| ToolError::new("KNOWN_HOSTS_READ_FAILED", err.to_string()))?
+            .into_iter()
+            .map(|e| {
+                json!({
+                    "host": e.host,
+                    "port": e.port,
+                    "keyType": e.key_type,
+                    "sha256": e.sha256,
+                    "md5": e.md5,
+                })
+            })
+            .collect();
+        return Ok(json!({
+            "ok": true,
+            "entries": entries,
+            "total": entries.len(),
+        }));
+    }
+    if action != "probe" && action != "pin" {
+        return Ok(json!({
+            "ok": false,
+            "code": "UNKNOWN_ACTION",
+            "error": format!("Unknown action '{action}'. Use list, probe or pin."),
+        }));
+    }
+    let mut normalized_fingerprint: Option<String> = None;
+    if action == "pin" {
+        match normalize_fingerprint(
+            args.get("fingerprint")
+                .and_then(Value::as_str)
+                .unwrap_or(""),
+        ) {
+            Err(err) => {
+                return Ok(json!({
+                    "ok": false,
+                    "code": "FINGERPRINT_INVALID",
+                    "error": err.message,
+                }));
+            }
+            Ok(None) => {
+                return Ok(json!({
+                    "ok": false,
+                    "code": "FINGERPRINT_REQUIRED",
+                    "error": "action:\"pin\" requires fingerprint SHA256:<base64>",
+                }));
+            }
+            Ok(Some(value)) => normalized_fingerprint = Some(value),
+        }
+    }
+    let config = match resolve_agent_profile_config(args, ctx) {
+        Ok(config) => config,
+        Err(err) => {
+            return Ok(json!({
+                "ok": false,
+                "code": err.code,
+                "error": err.message,
+            }));
+        }
+    };
+    if action == "probe" {
+        return Ok(remote::known_hosts_probe(ctx, &config).await);
+    }
+    let comment = args.get("comment").and_then(Value::as_str).unwrap_or("");
+    Ok(remote::known_hosts_pin(
+        ctx,
+        &config,
+        normalized_fingerprint.as_deref().unwrap_or(""),
+        comment,
+    )
+    .await)
+}

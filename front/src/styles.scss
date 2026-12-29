@@ -1,13 +1,279 @@
-html,
-body {
-  margin: 0;
-  padding: 0;
-  height: 100%;
-  background: #1e1e1e;
-  color: #d6deeb;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+@use '@angular/material' as mat;
+@use 'tokens' as t;
+
+/* You can add global styles to this file, and also import other style files */
+@use "modal";
+@use "snackbar";
+
+@include mat.core();
+
+// Define the palettes for your custom themes
+$pink-bluegrey-primary: mat.m2-define-palette(mat.$m2-pink-palette);
+$pink-bluegrey-accent: mat.m2-define-palette(mat.$m2-blue-grey-palette, A200, A100, A400);
+$pink-bluegrey-warn: mat.m2-define-palette(mat.$m2-red-palette);
+$pink-bluegrey-theme: mat.m2-define-dark-theme((color: (primary: $pink-bluegrey-primary,
+        accent: $pink-bluegrey-accent,
+        warn: $pink-bluegrey-warn,
+      )));
+
+$purple-green-primary: mat.m2-define-palette(mat.$m2-purple-palette);
+$purple-green-accent: mat.m2-define-palette(mat.$m2-green-palette, A200, A100, A400);
+$purple-green-warn: mat.m2-define-palette(mat.$m2-red-palette);
+$purple-green-theme: mat.m2-define-dark-theme((color: (primary: $purple-green-primary,
+        accent: $purple-green-accent,
+        warn: $purple-green-warn,
+      )));
+
+$indigo-pink-primary: mat.m2-define-palette(mat.$m2-indigo-palette);
+$indigo-pink-accent: mat.m2-define-palette(mat.$m2-pink-palette, A200, A100, A400);
+$indigo-pink-warn: mat.m2-define-palette(mat.$m2-red-palette);
+$indigo-pink-theme: mat.m2-define-light-theme((color: (primary: $indigo-pink-primary,
+        accent: $indigo-pink-accent,
+        warn: $indigo-pink-warn,
+      )));
+
+$deeppurple-amber-primary: mat.m2-define-palette(mat.$m2-deep-purple-palette);
+$deeppurple-amber-accent: mat.m2-define-palette(mat.$m2-amber-palette, A200, A100, A400);
+$deeppurple-amber-warn: mat.m2-define-palette(mat.$m2-red-palette);
+$deeppurple-amber-theme: mat.m2-define-light-theme((color: (primary: $deeppurple-amber-primary,
+        accent: $deeppurple-amber-accent,
+        warn: $deeppurple-amber-warn,
+      )));
+
+// Apply the base styles (typography, density, and structural bases) globally once
+@include mat.all-component-typographies($pink-bluegrey-theme);
+@include mat.all-component-densities($pink-bluegrey-theme);
+@include mat.all-component-bases($pink-bluegrey-theme);
+
+// Apply the color themes to specific classes
+.theme-pink-bluegrey {
+  @include mat.all-component-colors($pink-bluegrey-theme);
+  --app-bg-color: #{t.$color-bg-dark};
+  --app-sidebar-bg-color: #{t.$color-sidebar-dark};
+  --app-surface-elevated: #{t.$color-surface-elevated-dark};
+  --app-border-color: #{t.$color-border-dark};
+  --app-border-light: #{t.$color-border-light-dark};
+  --app-text-color: #{t.$color-text-dark};
+  --app-text-secondary: #{t.$color-text-secondary-dark};
+  --app-text-muted: #{t.$color-text-muted-dark};
+  --app-header-text-color: #{t.$color-header-text-dark};
+  --app-hover-bg-color: #{t.$color-hover-dark};
+  --app-active-bg-color: #{t.$color-active-dark};
+  --app-modal-content: #{t.$color-modal-content-dark};
 }
 
-* {
-  box-sizing: border-box;
+.theme-purple-green {
+  @include mat.all-component-colors($purple-green-theme);
+  --app-bg-color: #{t.$color-bg-dark};
+  --app-sidebar-bg-color: #{t.$color-sidebar-dark};
+  --app-surface-elevated: #{t.$color-surface-elevated-dark};
+  --app-border-color: #{t.$color-border-dark};
+  --app-border-light: #{t.$color-border-light-dark};
+  --app-text-color: #{t.$color-text-dark};
+  --app-text-secondary: #{t.$color-text-secondary-dark};
+  --app-text-muted: #{t.$color-text-muted-dark};
+  --app-header-text-color: #{t.$color-header-text-dark};
+  --app-hover-bg-color: #{t.$color-hover-dark};
+  --app-active-bg-color: #{t.$color-active-dark};
+  --app-modal-content: #{t.$color-modal-content-dark};
+}
+
+.theme-indigo-pink {
+  @include mat.all-component-colors($indigo-pink-theme);
+  --app-bg-color: #{t.$color-bg-light};
+  --app-sidebar-bg-color: #{t.$color-sidebar-light};
+  --app-surface-elevated: #{t.$color-surface-elevated-light};
+  --app-border-color: #{t.$color-border-light};
+  --app-border-light: #{t.$color-border-lighter-light};
+  --app-text-color: #{t.$color-text-light};
+  --app-text-secondary: #{t.$color-text-secondary-light};
+  --app-text-muted: #{t.$color-text-muted-light};
+  --app-header-text-color: #{t.$color-header-text-light};
+  --app-hover-bg-color: #{t.$color-hover-light};
+  --app-active-bg-color: #{t.$color-active-light};
+  --app-modal-content: #{t.$color-modal-content-light};
+}
+
+.theme-deeppurple-amber {
+  @include mat.all-component-colors($deeppurple-amber-theme);
+  --app-bg-color: #{t.$color-bg-light};
+  --app-sidebar-bg-color: #{t.$color-sidebar-light};
+  --app-surface-elevated: #{t.$color-surface-elevated-light};
+  --app-border-color: #{t.$color-border-light};
+  --app-border-light: #{t.$color-border-lighter-light};
+  --app-text-color: #{t.$color-text-light};
+  --app-text-secondary: #{t.$color-text-secondary-light};
+  --app-text-muted: #{t.$color-text-muted-light};
+  --app-header-text-color: #{t.$color-header-text-light};
+  --app-hover-bg-color: #{t.$color-hover-light};
+  --app-active-bg-color: #{t.$color-active-light};
+  --app-modal-content: #{t.$color-modal-content-light};
+}
+
+
+html,
+body {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  font-family: t.$font-family-base;
+}
+
+
+.mat-mdc-tab-body-wrapper {
+  flex-grow: 1;
+}
+
+.mat-mdc-tab-body {
+  animation: fade-out 0.5s;
+  opacity: 0;
+}
+
+.mat-mdc-tab-body.mat-mdc-tab-body-active {
+  animation: fade-in 0.5s;
+  opacity: 1;
+}
+
+@keyframes fade-in {
+  0% {
+    opacity: 0;
+  }
+
+  50% {
+    opacity: 0;
+  }
+
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes fade-out {
+  0% {
+    opacity: 1;
+  }
+
+  50% {
+    opacity: 0;
+  }
+
+  100% {
+    opacity: 0;
+  }
+}
+
+/* In your component's CSS/SCSS file */
+.selected {
+  background-color: var(--app-active-bg-color) !important;
+  color: var(--app-text-color) !important;
+  font-weight: bold !important;
+}
+
+// ============================================================
+// Global Dialog Styling - Theme-aware
+// ============================================================
+
+// Dark theme dialogs
+.theme-pink-bluegrey .mat-mdc-dialog-container,
+.theme-purple-green .mat-mdc-dialog-container {
+  --mdc-dialog-container-color: #{t.$color-surface-dark};
+  --mdc-dialog-supporting-text-color: #{t.$color-text-dark};
+  --mdc-dialog-headline-color: #{t.$color-header-text-dark};
+}
+
+.theme-pink-bluegrey .mat-mdc-dialog-container .mat-mdc-form-field,
+.theme-purple-green .mat-mdc-dialog-container .mat-mdc-form-field {
+  --mdc-filled-text-field-container-color: #{t.$color-surface-elevated-dark};
+  --mdc-filled-text-field-input-text-color: #{t.$color-text-dark};
+  --mdc-filled-text-field-label-text-color: #{t.$color-text-secondary-dark};
+}
+
+.theme-pink-bluegrey .mat-mdc-dialog-container .mat-mdc-button,
+.theme-purple-green .mat-mdc-dialog-container .mat-mdc-button {
+  --mdc-protected-button-container-color: #{t.$color-surface-elevated-dark};
+  --mdc-protected-button-label-text-color: #{t.$color-text-dark};
+}
+
+// Light theme dialogs
+.theme-indigo-pink .mat-mdc-dialog-container,
+.theme-deeppurple-amber .mat-mdc-dialog-container {
+  --mdc-dialog-container-color: #{t.$color-surface-light};
+  --mdc-dialog-supporting-text-color: #{t.$color-text-light};
+  --mdc-dialog-headline-color: #{t.$color-header-text-light};
+}
+
+// Dialog backdrop
+.cdk-overlay-backdrop {
+  background: rgba(0, 0, 0, 0.6);
+  backdrop-filter: blur(2px);
+}
+
+// Snackbar styles
+.success-snackbar {
+  --mdc-snackbar-container-color: #2e7d32;
+  --mat-snack-bar-button-color: #fff;
+}
+
+.error-snackbar {
+  --mdc-snackbar-container-color: #c62828;
+  --mat-snack-bar-button-color: #fff;
+}
+
+// Advisory (not an error): legacy ciphertext, upgrade offers, deprecations
+.warn-snackbar {
+  --mdc-snackbar-container-color: #ef6c00;
+  --mat-snack-bar-button-color: #fff;
+}
+
+.mat-mdc-form-field-error {
+  font-size: t.$font-size-xs;
+  color: t.$color-error;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.mat-mdc-form-field-error::before {
+  content: '\\2022';
+  font-weight: bold;
+  font-size: 1.2em;
+}
+
+@keyframes spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+// Plugin trust explanation: long text, keep the tooltip readable instead of
+// letting it stretch across the screen.
+.plugin-trust-tooltip {
+  max-width: 360px;
+  line-height: 1.5;
+  white-space: normal;
+}
+
+/* Material Icons ligature font, bundled locally for offline use.
+   The GSUB feature is tagged 'liga' (Google ships it as 'rlig', which
+   WebKitGTK does not apply to Latin text). */
+@font-face {
+  font-family: 'Material Icons';
+  font-style: normal;
+  font-weight: 400;
+  font-display: block;
+  src: url('/assets/fonts/MaterialIcons-Regular.woff2') format('woff2');
+}
+.material-icons, .mat-icon.material-icons {
+  font-family: 'Material Icons' !important;
+  font-weight: normal;
+  font-style: normal;
+  line-height: 1;
+  letter-spacing: normal;
+  text-transform: none;
+  display: inline-block;
+  white-space: nowrap;
+  word-wrap: normal;
+  direction: ltr;
+  -webkit-font-smoothing: antialiased;
+  font-feature-settings: 'liga' 1;
 }

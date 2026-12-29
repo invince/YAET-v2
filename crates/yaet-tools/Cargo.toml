@@ -1,0 +1,21 @@
+[package]
+name = "yaet-tools"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+async-trait = "0.1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+tokio = { version = "1", features = ["macros", "process", "rt", "sync", "time"] }
+yaet-cipher = { path = "../yaet-cipher" }
+yaet-core = { path = "../yaet-core" }
+yaet-connectors = { path = "../yaet-connectors" }
+base64 = "0.22"
+yaet-keyring = { path = "../yaet-keyring" }
+
+[dev-dependencies]
+serial_test = "3"
+tempfile = "3"
