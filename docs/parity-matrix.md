@@ -61,8 +61,8 @@ surface (21 shared tools, `yaet-surfaces` CLI); **Test** = automated coverage in
 | WinRM terminal | `yaet-connectors/winrm.rs` (winrm-rs 1.1.2, WSMan/NTLM command exec) + profile resolver | v1 UI copied; no interactive PTY bridge wired | `winrm_execute` tool (PowerShell over WSMan) | tool schema/policy tests pass; compile-only (no Windows WinRM integration harness in v2) | 🟠 command-exec + profile/tool parity landed; interactive terminal PTY bridge not wired (v1 WinRM was Windows-only local-PowerShell Enter-PSSession; WSMan is request/response) |
 | FTP file explorer | `yaet-connectors/ftp.rs` (suppaftp tokio, FTPS explicit) | `session.fe.ftp.register` + file explorer bridge/UI wired | `ftp_*` tools (10) | connector + tools compile; Docker `ftp_integration` (real ProFTPD) | ✅ basic parity (list/read/write/delete/rename/copy/move/mkdir/search/download); per-op connection model |
 | SMB/Samba file explorer | `yaet-connectors/smb.rs` (pure-Rust `smb2`) | `session.fe.samba.register` + file explorer bridge/UI wired | `samba_*` tools (10) | connector/tools compile; Docker `samba_integration` (real Samba) | ✅ basic parity (list/read/write/delete/rename/copy/move/mkdir/search/download); per-op connection model |
-| VNC remote desktop | — | v1 UI copied | — | — | ⛔ (policy verb exists) |
-| RDP remote desktop | — | v1 UI copied | — | — | ⛔ |
+| VNC remote desktop | `src-tauri/vnc.rs` WS proxy (Rust) | v1 UI copied, noVNC in renderer | — | — | 🟠 proxy landed; decoding/rendering still frontend (v1 approach, not D6) |
+| RDP remote desktop | `src-tauri/rdp.rs` RDCleanPath proxy (Rust, TLS + TOFU pins) | v1 UI copied, `ironrdp-wasm` in renderer | — | `rdp.rs` DER unit tests (3) | 🟠 proxy landed; decoding/rendering still frontend (v1 approach, not D6) |
 | Plugin-provided connectors/desktops (WebDAV/S3/SPICE examples) | — | plugin UI code present | — | — | ⛔ plugin runtime missing |
 
 ## 4. Protocol surfaces (headless)

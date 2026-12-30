@@ -252,13 +252,23 @@ fn ai_provider_settings() -> Option<(String, String)> {
     Some((api_url, token))
 }
 
-#[tauri::command]
-pub async fn ai_fetch_models(api_url: String, token: String) -> Result<Vec<String>, String> {
+async fn ai_fetch_models_inner(api_url: String, token: String) -> Result<Vec<String>, String> {
     fetch_models_command(api_url, token).await
 }
 
 #[tauri::command]
-pub async fn ai_send_chat(
+pub async fn ai_fetch_models(api_url: String, token: String) -> Result<Vec<String>, String> {
+    crate::audit::run_command::<_, _, Vec<String>, String>(
+        "ai.fetch-models",
+        serde_json::json!({ "api_url": api_url }),
+        move || async move { ai_fetch_models_inner(api_url, token).await },
+    )
+    .await
+}
+
+
+
+async fn ai_send_chat_inner(
     api_url: String,
     token: String,
     model: String,
@@ -270,7 +280,24 @@ pub async fn ai_send_chat(
 }
 
 #[tauri::command]
-pub async fn ai_send_chat_stream(
+pub async fn ai_send_chat(
+    api_url: String,
+    token: String,
+    model: String,
+    messages: Value,
+    chat_session_id: Option<String>,
+) -> Result<Value, String> {
+    crate::audit::run_command::<_, _, Value, String>(
+        "ai.send-chat",
+        serde_json::json!({ "model": model, "chat_session_id": chat_session_id }),
+        move || async move { ai_send_chat_inner(api_url, token, model, messages, chat_session_id).await },
+    )
+    .await
+}
+
+
+
+async fn ai_send_chat_stream_inner(
     app: AppHandle,
     api_url: String,
     token: String,
@@ -283,12 +310,41 @@ pub async fn ai_send_chat_stream(
 }
 
 #[tauri::command]
-pub fn ai_read_context_file(file_path: String) -> Value {
+pub async fn ai_send_chat_stream(
+    app: AppHandle,
+    api_url: String,
+    token: String,
+    model: String,
+    messages: Value,
+    chat_session_id: Option<String>,
+) -> Result<Value, String> {
+    crate::audit::run_command::<_, _, Value, String>(
+        "ai.send-chat-stream",
+        serde_json::json!({ "model": model, "chat_session_id": chat_session_id }),
+        move || async move { ai_send_chat_stream_inner(app, api_url, token, model, messages, chat_session_id).await },
+    )
+    .await
+}
+
+
+
+fn ai_read_context_file_inner(file_path: String) -> Value {
     read_context_file_command(file_path)
 }
 
 #[tauri::command]
-pub fn ai_send_with_tools(
+pub async fn ai_read_context_file(file_path: String) -> Result<Value, String> {
+    crate::audit::run_command::<_, _, Value, String>(
+        "ai.read-context-file",
+        serde_json::json!({ "file_path": file_path }),
+        move || async move { Ok(ai_read_context_file_inner(file_path)) },
+    )
+    .await
+}
+
+
+
+fn ai_send_with_tools_inner(
     app: AppHandle,
     approval_state: tauri::State<'_, Arc<crate::approval_bridge::ApprovalBridgeState>>,
     api_url: String,
@@ -337,6 +393,29 @@ pub fn ai_send_with_tools(
     ))
 }
 
+#[tauri::command]
+pub async fn ai_send_with_tools(
+    app: AppHandle,
+    approval_state: tauri::State<'_, Arc<crate::approval_bridge::ApprovalBridgeState>>,
+    api_url: String,
+    token: String,
+    model: String,
+    messages: Value,
+    cross_session_access: bool,
+    use_context: bool,
+    chat_session_id: Option<String>,
+    active_tab_id: Option<String>,
+) -> Result<Value, String> {
+    crate::audit::run_command::<_, _, Value, String>(
+        "ai.send-with-tools",
+        serde_json::json!({ "model": model, "cross_session_access": cross_session_access, "use_context": use_context, "chat_session_id": chat_session_id, "active_tab_id": active_tab_id }),
+        move || async move { ai_send_with_tools_inner(app, approval_state, api_url, token, model, messages, cross_session_access, use_context, chat_session_id, active_tab_id) },
+    )
+    .await
+}
+
+
+
 fn prompt_text_from_messages(messages: &Value) -> String {
     match messages {
         Value::Array(items) => items
@@ -368,8 +447,7 @@ fn prompt_text_from_messages(messages: &Value) -> String {
     }
 }
 
-#[tauri::command]
-pub fn acp_send(
+fn acp_send_inner(
     app: AppHandle,
     command: String,
     args: String,
@@ -436,7 +514,24 @@ pub fn acp_send(
 }
 
 #[tauri::command]
-pub async fn acp_fetch_models(command: String, args: String) -> Result<Vec<String>, String> {
+pub async fn acp_send(
+    app: AppHandle,
+    command: String,
+    args: String,
+    model: String,
+    messages: Value,
+) -> Result<String, String> {
+    crate::audit::run_command::<_, _, String, String>(
+        "acp.send",
+        serde_json::json!({ "command": command, "model": model }),
+        move || async move { acp_send_inner(app, command, args, model, messages) },
+    )
+    .await
+}
+
+
+
+async fn acp_fetch_models_inner(command: String, args: String) -> Result<Vec<String>, String> {
     let _ = (&command, &args);
     let Some((api_url, token)) = ai_provider_settings() else {
         return Ok(Vec::new());
@@ -448,7 +543,30 @@ pub async fn acp_fetch_models(command: String, args: String) -> Result<Vec<Strin
 }
 
 #[tauri::command]
-pub fn acp_close(command: String, args: String, model: String) -> Result<Value, String> {
+pub async fn acp_fetch_models(command: String, args: String) -> Result<Vec<String>, String> {
+    crate::audit::run_command::<_, _, Vec<String>, String>(
+        "acp.fetch-models",
+        serde_json::json!({ "command": command }),
+        move || async move { acp_fetch_models_inner(command, args).await },
+    )
+    .await
+}
+
+
+
+fn acp_close_inner(command: String, args: String, model: String) -> Result<Value, String> {
     let _ = (&command, &args, &model);
     Ok(json!({}))
 }
+
+#[tauri::command]
+pub async fn acp_close(command: String, args: String, model: String) -> Result<Value, String> {
+    crate::audit::run_command::<_, _, Value, String>(
+        "acp.close",
+        serde_json::json!({ "command": command, "model": model }),
+        move || async move { acp_close_inner(command, args, model) },
+    )
+    .await
+}
+
+

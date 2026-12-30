@@ -296,6 +296,16 @@ pub fn entry_verb(tool: &str) -> Option<Verb> {
         | "session.close.terminal.telnet"
         | "session.close.terminal.serial"
         | "session.close.terminal.winrm" => SessionClose,
+        "app.info" | "profiles.list-ssh" | "serial.list-ports" | "session.record.status"
+        | "config.get" => FilesRead,
+        "config.save" | "session.record.start" | "session.record.stop"
+        | "file-explorer.upload" | "file-explorer.op" => FilesWrite,
+        "terminal.open" | "terminal.close" | "open-devtools"
+        | "ssh.metrics" | "file-explorer.register" | "file-explorer.register-ftp"
+        | "file-explorer.register-samba" | "file-explorer.download" | "tunnels.resolve-approval"
+        | "session.open.rd.vnc" | "session.open.rd.rdp" | "known-hosts.import-picked" => Exec,
+        "session.close.rd.vnc" | "session.close.rd.rdp" | "file-explorer.close" => SessionClose,
+        "session.open.terminal.ssh" => SessionAttach,
         "cli:masterkey" | "cli:known-hosts" => Privilege,
         "cli:cloud" => FilesWrite,
         "cli:doctor" => FilesRead,

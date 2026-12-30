@@ -369,7 +369,7 @@ export class AppComponent implements OnInit, OnDestroy {
 
   applyTheme(theme: string | undefined) {
     if (!theme) {
-      theme = 'pink-bluegrey';
+      theme = 'purple-green';
     }
     // remove old theme classes
     const classes = this.document.body.classList;

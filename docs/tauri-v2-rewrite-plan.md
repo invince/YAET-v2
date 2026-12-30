@@ -97,6 +97,8 @@ YAET-v2/
 
 D6 说明：v1 的 RDP/VNC 后端插件只是 WebSocket/协议代理，实际解码与渲染在 WebView 里用 `ironrdp-wasm` 与 `noVNC` 完成。v2 按已定方向把协议收进 Rust 后端：后端解码后通过 Tauri channel 向前端推送图形更新（矩形/patch 或帧），前端 canvas 只负责绘制，并把键鼠/剪贴板/尺寸变化回传。RDP 用成熟度较高的 IronRDP；VNC 的 Rust 生态较弱，编码支持与延迟在 M0 先做原型验证，M6 正式实现，若无法达到体验对等则退回前端渲染方案并在文档中记录例外。
 
+**D6 例外记录（2026-12-30，M6）**：VNC 当前采用退路方案——`src-tauri/src/vnc.rs` 只做 WebSocket ↔ TCP 代理，解码与渲染仍在 WebView 里由 `front/plugins/vnc-remote-desktop` 的 noVNC 1.6.0 完成，前端 canvas 绘制、键鼠/剪贴板/缩放仍走 noVNC。RDP 同样是 `src-tauri/src/rdp.rs` 做 RDCleanPath 代理 + TLS/TOFU 指纹，前端 `ironrdp-wasm` 解码渲染。原因：Rust 侧 VNC 编码覆盖（Raw/CopyRect/Hextile/Zlib/Tight/JPEG 等）与延迟尚未验证；目前优先保证与 v1 体验对齐。**待办**：VNC 编码覆盖/延迟基准测试、Docker VNC/RDP 集成测试、按测得数据决定是否改回 Rust 解码。详见 `docs/m6-status.md`。
+
 ### 3.3 插件模型
 
 - 内置 11 类连接器以 Rust crate 实现，经 registry 注册（对应 v1 `runtime/connectors` 的概念）。

@@ -52,7 +52,7 @@ describe('buildWebhookPayload', () => {
     const payload = buildWebhookPayload('web-1', { kind: 'bell', text: '' }, new Date('2026-12-16T00:00:00Z'));
     expect(payload.source).toBe('yaet-terminal');
     expect(payload.session).toBe('web-1');
-    expect(payload.title).toBe('YAET — web-1');
+    expect(payload.title).toBe('YAET2 — web-1');
     expect(payload.text).toBe('Command finished');
     expect(payload.ts).toBe('2026-12-16T00:00:00.000Z');
   });

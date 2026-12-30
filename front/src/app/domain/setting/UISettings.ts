@@ -6,7 +6,7 @@ export class UISettings {
   public secretLabelLength: number = 10;
   public secretLabelLengthInDropDown: number = 8;
 
-  public theme: string = 'pink-bluegrey';
+  public theme: string = 'purple-green';
 
   /** Show live SSH CPU/RAM/disk metrics in the bottom bar (opt-in). */
   public showSshMetrics: boolean = false;

@@ -11,3 +11,4 @@ front/src.m0-shell2/
 front/src.v1port/
 allure-results/
 wdio-*.log
+docs/ignore/

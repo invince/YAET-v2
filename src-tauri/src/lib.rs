@@ -4,6 +4,7 @@
 pub mod ai_commands;
 
 pub mod approval_bridge;
+pub mod audit;
 pub mod file_explorer;
 pub mod support;
 pub mod tunnels;
@@ -115,8 +116,8 @@ struct HostKeyDetails {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SshCommandError {
-    code: String,
-    message: String,
+    pub(crate) code: String,
+    pub(crate) message: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     details: Option<HostKeyDetails>,
 }
@@ -171,7 +172,7 @@ struct KnownHostEntry {
     randomart: String,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, Default)]
 #[serde(rename_all = "camelCase")]
 struct AppInfo {
     name: &'static str,
@@ -190,17 +191,27 @@ fn node_platform() -> &'static str {
     }
 }
 
-#[tauri::command]
-fn open_devtools(app: AppHandle) {
+fn open_devtools_inner(app: AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
         window.open_devtools();
     }
 }
 
 #[tauri::command]
-fn app_info() -> AppInfo {
+async fn open_devtools(app: AppHandle) -> Result<(), String> {
+    crate::audit::run_command::<_, _, (), String>(
+        "open-devtools",
+        serde_json::json!({}),
+        move || async move { Ok::<(), String>(open_devtools_inner(app)) },
+    )
+    .await
+}
+
+
+
+fn app_info_inner() -> AppInfo {
     AppInfo {
-        name: "YAET",
+        name: "YAET2",
         version: env!("CARGO_PKG_VERSION"),
         platform: node_platform(),
         arch: std::env::consts::ARCH,
@@ -208,6 +219,18 @@ fn app_info() -> AppInfo {
         api_port: 13012,
     }
 }
+
+#[tauri::command]
+async fn app_info() -> Result<AppInfo, String> {
+    crate::audit::run_command::<_, _, AppInfo, String>(
+        "app.info",
+        serde_json::json!({}),
+        move || async move { Ok(app_info_inner()) },
+    )
+    .await
+}
+
+
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -224,32 +247,75 @@ fn current_keyring() -> yaet_keyring::Keyring {
     yaet_keyring::Keyring::new(yaet_core::app_config_path(), env)
 }
 
-#[tauri::command]
-fn masterkey_exists() -> Result<bool, String> {
+fn masterkey_exists_inner() -> Result<bool, String> {
     let keyring = current_keyring();
     Ok(keyring.get_master_key().map_err(|e| e.to_string())?.filter(|k| !k.is_empty()).is_some())
 }
 
 #[tauri::command]
-fn masterkey_save(key: String) -> Result<(), String> {
+async fn masterkey_exists() -> Result<bool, String> {
+    crate::audit::run_command::<_, _, bool, String>(
+        "masterkey.exists",
+        serde_json::json!({}),
+        move || async move { masterkey_exists_inner() },
+    )
+    .await
+}
+
+
+
+fn masterkey_save_inner(key: String) -> Result<(), String> {
     if key.is_empty() { return Err("Master key cannot be empty".into()); }
     current_keyring().set_master_key(&key).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
-fn masterkey_match(key: String) -> Result<bool, String> {
+async fn masterkey_save(key: String) -> Result<(), String> {
+    crate::audit::run_command::<_, _, (), String>(
+        "masterkey.save",
+        serde_json::json!({}),
+        move || async move { masterkey_save_inner(key) },
+    )
+    .await
+}
+
+
+
+fn masterkey_match_inner(key: String) -> Result<bool, String> {
     let keyring = current_keyring();
     let existing = keyring.get_master_key().map_err(|e| e.to_string())?;
     Ok(existing.as_deref() == Some(key.as_str()))
 }
 
 #[tauri::command]
-fn masterkey_delete() -> Result<(), String> {
+async fn masterkey_match(key: String) -> Result<bool, String> {
+    crate::audit::run_command::<_, _, bool, String>(
+        "masterkey.match",
+        serde_json::json!({}),
+        move || async move { masterkey_match_inner(key) },
+    )
+    .await
+}
+
+
+
+fn masterkey_delete_inner() -> Result<(), String> {
     current_keyring().delete_master_key().map_err(|e| e.to_string())
 }
 
 #[tauri::command]
-fn crypto_encrypt(plaintext: String) -> Result<String, String> {
+async fn masterkey_delete() -> Result<(), String> {
+    crate::audit::run_command::<_, _, (), String>(
+        "masterkey.delete",
+        serde_json::json!({}),
+        move || async move { masterkey_delete_inner() },
+    )
+    .await
+}
+
+
+
+fn crypto_encrypt_inner(plaintext: String) -> Result<String, String> {
     let env = YaetEnv::detect();
     let keyring = yaet_keyring::Keyring::new(yaet_core::app_config_path(), env);
     let master = resolve_master_key(None, Some(&keyring)).map_err(|e| e.to_string())?.key;
@@ -265,7 +331,18 @@ fn crypto_encrypt(plaintext: String) -> Result<String, String> {
 }
 
 #[tauri::command]
-fn crypto_decrypt(ciphertext: String) -> Result<String, String> {
+async fn crypto_encrypt(plaintext: String) -> Result<String, String> {
+    crate::audit::run_command::<_, _, String, String>(
+        "crypto.encrypt",
+        serde_json::json!({}),
+        move || async move { crypto_encrypt_inner(plaintext) },
+    )
+    .await
+}
+
+
+
+fn crypto_decrypt_inner(ciphertext: String) -> Result<String, String> {
     let env = YaetEnv::detect();
     let keyring = yaet_keyring::Keyring::new(yaet_core::app_config_path(), env);
     let master = resolve_master_key(None, Some(&keyring)).map_err(|e| e.to_string())?.key;
@@ -273,7 +350,18 @@ fn crypto_decrypt(ciphertext: String) -> Result<String, String> {
 }
 
 #[tauri::command]
-fn masterkey_change(
+async fn crypto_decrypt(ciphertext: String) -> Result<String, String> {
+    crate::audit::run_command::<_, _, String, String>(
+        "crypto.decrypt",
+        serde_json::json!({}),
+        move || async move { crypto_decrypt_inner(ciphertext) },
+    )
+    .await
+}
+
+
+
+fn masterkey_change_inner(
     old_password: String,
     new_password: String,
 ) -> Result<serde_json::Value, String> {
@@ -334,6 +422,21 @@ fn masterkey_change(
     Ok(serde_json::json!({"ok": true}))
 }
 
+#[tauri::command]
+async fn masterkey_change(
+    old_password: String,
+    new_password: String,
+) -> Result<serde_json::Value, String> {
+    crate::audit::run_command::<_, _, serde_json::Value, String>(
+        "masterkey.change",
+        serde_json::json!({}),
+        move || async move { masterkey_change_inner(old_password, new_password) },
+    )
+    .await
+}
+
+
+
 fn config_file(name: &str) -> Result<(&'static str, bool), String> {
     match name {
         "settings" => Ok(("settings.json", false)),
@@ -368,8 +471,7 @@ fn update_manifest(file_name: &str) {
     let _ = store.save_json(yaet_core::MANIFEST_JSON, &manifest);
 }
 
-#[tauri::command]
-fn config_get(name: String) -> Result<serde_json::Value, String> {
+fn config_get_inner(name: String) -> Result<serde_json::Value, String> {
     let (file, encrypted) = config_file(&name)?;
     let store = yaet_core::ConfigStore::new(yaet_core::app_config_path());
     if encrypted {
@@ -395,7 +497,18 @@ fn config_get(name: String) -> Result<serde_json::Value, String> {
 }
 
 #[tauri::command]
-fn config_save(name: String, data: serde_json::Value) -> Result<(), String> {
+async fn config_get(name: String) -> Result<serde_json::Value, String> {
+    crate::audit::run_command::<_, _, serde_json::Value, String>(
+        "config.get",
+        serde_json::json!({ "name": name }),
+        move || async move { config_get_inner(name) },
+    )
+    .await
+}
+
+
+
+fn config_save_inner(name: String, data: serde_json::Value) -> Result<(), String> {
     let (file, encrypted) = config_file(&name)?;
     let store = yaet_core::ConfigStore::new(yaet_core::app_config_path());
     if encrypted {
@@ -416,7 +529,18 @@ fn config_save(name: String, data: serde_json::Value) -> Result<(), String> {
 }
 
 #[tauri::command]
-fn known_hosts_list() -> Result<Vec<KnownHostEntry>, String> {
+async fn config_save(name: String, data: serde_json::Value) -> Result<(), String> {
+    crate::audit::run_command::<_, _, (), String>(
+        "config.save",
+        serde_json::json!({ "name": name }),
+        move || async move { config_save_inner(name, data) },
+    )
+    .await
+}
+
+
+
+fn known_hosts_list_inner() -> Result<Vec<KnownHostEntry>, String> {
     let hosts = KnownHosts::new(yaet_core::app_config_path());
     let entries = hosts.list().map_err(|e| e.to_string())?;
     Ok(entries
@@ -434,7 +558,18 @@ fn known_hosts_list() -> Result<Vec<KnownHostEntry>, String> {
 }
 
 #[tauri::command]
-fn known_hosts_add(
+async fn known_hosts_list() -> Result<Vec<KnownHostEntry>, String> {
+    crate::audit::run_command::<_, _, Vec<KnownHostEntry>, String>(
+        "known-hosts.list",
+        serde_json::json!({}),
+        move || async move { known_hosts_list_inner() },
+    )
+    .await
+}
+
+
+
+fn known_hosts_add_inner(
     host: String,
     port: Option<u32>,
     key_type: String,
@@ -448,7 +583,23 @@ fn known_hosts_add(
 }
 
 #[tauri::command]
-fn known_hosts_remove(
+async fn known_hosts_add(
+    host: String,
+    port: Option<u32>,
+    key_type: String,
+    base64: String,
+) -> Result<(), String> {
+    crate::audit::run_command::<_, _, (), String>(
+        "known-hosts.add",
+        serde_json::json!({ "host": host, "port": port, "key_type": key_type }),
+        move || async move { known_hosts_add_inner(host, port, key_type, base64) },
+    )
+    .await
+}
+
+
+
+fn known_hosts_remove_inner(
     host: Option<String>,
     port: Option<u32>,
     key_type: Option<String>,
@@ -460,7 +611,22 @@ fn known_hosts_remove(
 }
 
 #[tauri::command]
-async fn known_hosts_import() -> Result<serde_json::Value, String> {
+async fn known_hosts_remove(
+    host: Option<String>,
+    port: Option<u32>,
+    key_type: Option<String>,
+) -> Result<usize, String> {
+    crate::audit::run_command::<_, _, usize, String>(
+        "known-hosts.remove",
+        serde_json::json!({ "host": host, "port": port, "key_type": key_type }),
+        move || async move { known_hosts_remove_inner(host, port, key_type) },
+    )
+    .await
+}
+
+
+
+async fn known_hosts_import_inner() -> Result<serde_json::Value, String> {
     tauri::async_runtime::spawn_blocking(|| {
         let picked = pick_file("Import OpenSSH known_hosts");
         let Some(path) = picked else {
@@ -479,6 +645,18 @@ async fn known_hosts_import() -> Result<serde_json::Value, String> {
     .await
     .map_err(|e| e.to_string())?
 }
+
+#[tauri::command]
+async fn known_hosts_import() -> Result<serde_json::Value, String> {
+    crate::audit::run_command::<_, _, serde_json::Value, String>(
+        "known-hosts.import",
+        serde_json::json!({}),
+        move || async move { known_hosts_import_inner().await },
+    )
+    .await
+}
+
+
 
 fn pick_file(title: &str) -> Option<String> {
     #[cfg(target_os = "linux")]
@@ -539,8 +717,7 @@ fn pick_file(title: &str) -> Option<String> {
     }
 }
 
-#[tauri::command]
-fn profiles_list_ssh() -> Result<Vec<SshProfileInfo>, String> {
+fn profiles_list_ssh_inner() -> Result<Vec<SshProfileInfo>, String> {
     let env = YaetEnv::detect();
     let keyring = yaet_keyring::Keyring::new(yaet_core::app_config_path(), env);
     let master = resolve_master_key(None, Some(&keyring)).ok().map(|r| r.key);
@@ -564,7 +741,18 @@ fn profiles_list_ssh() -> Result<Vec<SshProfileInfo>, String> {
 }
 
 #[tauri::command]
-fn pty_open(
+async fn profiles_list_ssh() -> Result<Vec<SshProfileInfo>, String> {
+    crate::audit::run_command::<_, _, Vec<SshProfileInfo>, String>(
+        "profiles.list-ssh",
+        serde_json::json!({}),
+        move || async move { profiles_list_ssh_inner() },
+    )
+    .await
+}
+
+
+
+fn pty_open_inner(
     id: String,
     cols: u16,
     rows: u16,
@@ -656,6 +844,28 @@ fn pty_open(
 }
 
 #[tauri::command]
+async fn pty_open(
+    id: String,
+    cols: u16,
+    rows: u16,
+    exec: Option<String>,
+    cwd: Option<String>,
+    on_event: Channel<PtyEvent>,
+    state: State<'_, PtyState>,
+    recorder: State<'_, RecorderState>,
+    app: AppHandle,
+) -> Result<(), String> {
+    crate::audit::run_command::<_, _, (), String>(
+        "terminal.open",
+        serde_json::json!({ "id": id, "cols": cols, "rows": rows, "exec": exec, "cwd": cwd }),
+        move || async move { pty_open_inner(id, cols, rows, exec, cwd, on_event, state, recorder, app) },
+    )
+    .await
+}
+
+
+
+#[tauri::command]
 fn pty_write(
     id: String,
     data: String,
@@ -706,8 +916,7 @@ fn pty_resize(
     }
 }
 
-#[tauri::command]
-fn pty_close(
+fn pty_close_inner(
     id: String,
     state: State<'_, PtyState>,
     recorder: State<'_, RecorderState>,
@@ -737,7 +946,22 @@ fn pty_close(
 }
 
 #[tauri::command]
-async fn ssh_pty_open(
+async fn pty_close(
+    id: String,
+    state: State<'_, PtyState>,
+    recorder: State<'_, RecorderState>,
+) -> Result<bool, String> {
+    crate::audit::run_command::<_, _, bool, String>(
+        "terminal.close",
+        serde_json::json!({ "id": id }),
+        move || async move { pty_close_inner(id, state, recorder) },
+    )
+    .await
+}
+
+
+
+async fn ssh_pty_open_inner(
     id: String,
     profile_id: Option<String>,
     profile_name: Option<String>,
@@ -872,9 +1096,33 @@ async fn ssh_pty_open(
     Ok(())
 }
 
-
 #[tauri::command]
-async fn telnet_pty_open(
+async fn ssh_pty_open(
+    id: String,
+    profile_id: Option<String>,
+    profile_name: Option<String>,
+    cols: u16,
+    rows: u16,
+    init_path: Option<String>,
+    init_cmd: Option<String>,
+    trust_once: Option<TrustOnceInput>,
+    on_event: Channel<PtyEvent>,
+    state: State<'_, PtyState>,
+    recorder: State<'_, RecorderState>,
+    app: AppHandle,
+) -> Result<(), SshCommandError> {
+    crate::audit::run_command::<_, _, (), SshCommandError>(
+        "session.open.terminal.ssh",
+        serde_json::json!({ "id": id, "profile_id": profile_id, "profile_name": profile_name, "cols": cols, "rows": rows, "init_path": init_path, "init_cmd": init_cmd }),
+        move || async move { ssh_pty_open_inner(id, profile_id, profile_name, cols, rows, init_path, init_cmd, trust_once, on_event, state, recorder, app).await },
+    )
+    .await
+}
+
+
+
+
+async fn telnet_pty_open_inner(
     id: String,
     profile_id: Option<String>,
     profile_name: Option<String>,
@@ -979,6 +1227,28 @@ async fn telnet_pty_open(
     Ok(())
 }
 
+#[tauri::command]
+async fn telnet_pty_open(
+    id: String,
+    profile_id: Option<String>,
+    profile_name: Option<String>,
+    cols: u16,
+    rows: u16,
+    on_event: Channel<PtyEvent>,
+    state: State<'_, PtyState>,
+    recorder: State<'_, RecorderState>,
+    app: AppHandle,
+) -> Result<(), SshCommandError> {
+    crate::audit::run_command::<_, _, (), SshCommandError>(
+        "session.open.terminal.telnet",
+        serde_json::json!({ "id": id, "profile_id": profile_id, "profile_name": profile_name, "cols": cols, "rows": rows }),
+        move || async move { telnet_pty_open_inner(id, profile_id, profile_name, cols, rows, on_event, state, recorder, app).await },
+    )
+    .await
+}
+
+
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct SerialPortEntry {
@@ -987,8 +1257,7 @@ struct SerialPortEntry {
     friendly_name: String,
 }
 
-#[tauri::command]
-fn serial_list_ports() -> Vec<SerialPortEntry> {
+fn serial_list_ports_inner() -> Vec<SerialPortEntry> {
     list_serial_ports()
         .into_iter()
         .map(|p| SerialPortEntry {
@@ -1000,7 +1269,18 @@ fn serial_list_ports() -> Vec<SerialPortEntry> {
 }
 
 #[tauri::command]
-async fn serial_pty_open(
+async fn serial_list_ports() -> Result<Vec<SerialPortEntry>, String> {
+    crate::audit::run_command::<_, _, Vec<SerialPortEntry>, String>(
+        "serial.list-ports",
+        serde_json::json!({}),
+        move || async move { Ok(serial_list_ports_inner()) },
+    )
+    .await
+}
+
+
+
+async fn serial_pty_open_inner(
     id: String,
     profile_id: Option<String>,
     profile_name: Option<String>,
@@ -1104,6 +1384,28 @@ async fn serial_pty_open(
     Ok(())
 }
 
+#[tauri::command]
+async fn serial_pty_open(
+    id: String,
+    profile_id: Option<String>,
+    profile_name: Option<String>,
+    cols: u16,
+    rows: u16,
+    on_event: Channel<PtyEvent>,
+    state: State<'_, PtyState>,
+    recorder: State<'_, RecorderState>,
+    app: AppHandle,
+) -> Result<(), SshCommandError> {
+    crate::audit::run_command::<_, _, (), SshCommandError>(
+        "session.open.terminal.serial",
+        serde_json::json!({ "id": id, "profile_id": profile_id, "profile_name": profile_name, "cols": cols, "rows": rows }),
+        move || async move { serial_pty_open_inner(id, profile_id, profile_name, cols, rows, on_event, state, recorder, app).await },
+    )
+    .await
+}
+
+
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct RecordStartResult {
@@ -1122,8 +1424,7 @@ fn recording_disabled() -> bool {
         == Some(false)
 }
 
-#[tauri::command]
-fn session_record_start(
+fn session_record_start_inner(
     id: String,
     cols: Option<u32>,
     rows: Option<u32>,
@@ -1147,7 +1448,24 @@ fn session_record_start(
 }
 
 #[tauri::command]
-fn session_record_stop(
+async fn session_record_start(
+    id: String,
+    cols: Option<u32>,
+    rows: Option<u32>,
+    title: Option<String>,
+    recorder: State<'_, RecorderState>,
+) -> Result<RecordStartResult, String> {
+    crate::audit::run_command::<_, _, RecordStartResult, String>(
+        "session.record.start",
+        serde_json::json!({ "id": id, "cols": cols, "rows": rows, "title": title }),
+        move || async move { session_record_start_inner(id, cols, rows, title, recorder) },
+    )
+    .await
+}
+
+
+
+fn session_record_stop_inner(
     id: String,
     recorder: State<'_, RecorderState>,
 ) -> Value {
@@ -1160,17 +1478,53 @@ fn session_record_stop(
 }
 
 #[tauri::command]
-fn session_record_status(id: String, recorder: State<'_, RecorderState>) -> Value {
+async fn session_record_stop(
+    id: String,
+    recorder: State<'_, RecorderState>,
+) -> Result<Value, String> {
+    crate::audit::run_command::<_, _, Value, String>(
+        "session.record.stop",
+        serde_json::json!({ "id": id }),
+        move || async move { Ok(session_record_stop_inner(id, recorder)) },
+    )
+    .await
+}
+
+
+
+fn session_record_status_inner(id: String, recorder: State<'_, RecorderState>) -> Value {
     json!({ "recording": recorder.registry.is_recording(&id) })
 }
 
 #[tauri::command]
-fn get_api_token() -> String {
+async fn session_record_status(id: String, recorder: State<'_, RecorderState>) -> Result<Value, String> {
+    crate::audit::run_command::<_, _, Value, String>(
+        "session.record.status",
+        serde_json::json!({ "id": id }),
+        move || async move { Ok(session_record_status_inner(id, recorder)) },
+    )
+    .await
+}
+
+
+
+fn get_api_token_inner() -> String {
     "tauri-bridge".into()
 }
 
 #[tauri::command]
-fn known_hosts_import_picked(file_path: String) -> Result<Value, String> {
+async fn get_api_token() -> Result<String, String> {
+    crate::audit::run_command::<_, _, String, String>(
+        "get-api-token",
+        serde_json::json!({}),
+        move || async move { Ok(get_api_token_inner()) },
+    )
+    .await
+}
+
+
+
+fn known_hosts_import_picked_inner(file_path: String) -> Result<Value, String> {
     let hosts = KnownHosts::new(yaet_core::app_config_path());
     let counts = hosts
         .import_open_ssh(Path::new(&file_path))
@@ -1183,7 +1537,18 @@ fn known_hosts_import_picked(file_path: String) -> Result<Value, String> {
 }
 
 #[tauri::command]
-async fn file_explorer_register(
+async fn known_hosts_import_picked(file_path: String) -> Result<Value, String> {
+    crate::audit::run_command::<_, _, Value, String>(
+        "known-hosts.import-picked",
+        serde_json::json!({ "file_path": file_path }),
+        move || async move { known_hosts_import_picked_inner(file_path) },
+    )
+    .await
+}
+
+
+
+async fn file_explorer_register_inner(
     id: String,
     profile_id: String,
     trust_once: Option<TrustOnceInput>,
@@ -1193,7 +1558,23 @@ async fn file_explorer_register(
 }
 
 #[tauri::command]
-async fn file_explorer_register_ftp(
+async fn file_explorer_register(
+    id: String,
+    profile_id: String,
+    trust_once: Option<TrustOnceInput>,
+    state: State<'_, file_explorer::FileExplorerState>,
+) -> Result<(), SshCommandError> {
+    crate::audit::run_command::<_, _, (), SshCommandError>(
+        "file-explorer.register",
+        serde_json::json!({ "id": id, "profile_id": profile_id }),
+        move || async move { file_explorer_register_inner(id, profile_id, trust_once, state).await },
+    )
+    .await
+}
+
+
+
+async fn file_explorer_register_ftp_inner(
     id: String,
     profile_id: String,
     state: State<'_, file_explorer::FileExplorerState>,
@@ -1202,27 +1583,86 @@ async fn file_explorer_register_ftp(
 }
 
 #[tauri::command]
-async fn vnc_open(app: AppHandle, id: String, host: String, port: u16, state: State<'_, vnc::VncState>) -> Result<u16, String> {
+async fn file_explorer_register_ftp(
+    id: String,
+    profile_id: String,
+    state: State<'_, file_explorer::FileExplorerState>,
+) -> Result<(), SshCommandError> {
+    crate::audit::run_command::<_, _, (), SshCommandError>(
+        "file-explorer.register-ftp",
+        serde_json::json!({ "id": id, "profile_id": profile_id }),
+        move || async move { file_explorer_register_ftp_inner(id, profile_id, state).await },
+    )
+    .await
+}
+
+
+
+async fn vnc_open_inner(app: AppHandle, id: String, host: String, port: u16, state: State<'_, vnc::VncState>) -> Result<u16, String> {
     vnc::open_vnc(app, &state, id, host, port).await
 }
 
 #[tauri::command]
-fn vnc_close(id: String, state: State<'_, vnc::VncState>) -> bool {
+async fn vnc_open(app: AppHandle, id: String, host: String, port: u16, state: State<'_, vnc::VncState>) -> Result<u16, String> {
+    crate::audit::run_command::<_, _, u16, String>(
+        "session.open.rd.vnc",
+        serde_json::json!({ "id": id, "host": host, "port": port }),
+        move || async move { vnc_open_inner(app, id, host, port, state).await },
+    )
+    .await
+}
+
+
+
+fn vnc_close_inner(id: String, state: State<'_, vnc::VncState>) -> bool {
     vnc::close_vnc(&state, &id)
 }
 
 #[tauri::command]
-async fn rdp_open(app: AppHandle, id: String, host: String, port: u16, state: State<'_, rdp::RdpState>) -> Result<u16, String> {
+async fn vnc_close(id: String, state: State<'_, vnc::VncState>) -> Result<bool, String> {
+    crate::audit::run_command::<_, _, bool, String>(
+        "session.close.rd.vnc",
+        serde_json::json!({ "id": id }),
+        move || async move { Ok(vnc_close_inner(id, state)) },
+    )
+    .await
+}
+
+
+
+async fn rdp_open_inner(app: AppHandle, id: String, host: String, port: u16, state: State<'_, rdp::RdpState>) -> Result<u16, String> {
     rdp::open_rdp(app, &state, id, host, port).await
 }
 
 #[tauri::command]
-fn rdp_close(id: String, state: State<'_, rdp::RdpState>) -> bool {
+async fn rdp_open(app: AppHandle, id: String, host: String, port: u16, state: State<'_, rdp::RdpState>) -> Result<u16, String> {
+    crate::audit::run_command::<_, _, u16, String>(
+        "session.open.rd.rdp",
+        serde_json::json!({ "id": id, "host": host, "port": port }),
+        move || async move { rdp_open_inner(app, id, host, port, state).await },
+    )
+    .await
+}
+
+
+
+fn rdp_close_inner(id: String, state: State<'_, rdp::RdpState>) -> bool {
     rdp::close_rdp(&state, &id)
 }
 
 #[tauri::command]
-async fn file_explorer_register_samba(
+async fn rdp_close(id: String, state: State<'_, rdp::RdpState>) -> Result<bool, String> {
+    crate::audit::run_command::<_, _, bool, String>(
+        "session.close.rd.rdp",
+        serde_json::json!({ "id": id }),
+        move || async move { Ok(rdp_close_inner(id, state)) },
+    )
+    .await
+}
+
+
+
+async fn file_explorer_register_samba_inner(
     id: String,
     profile_id: String,
     state: State<'_, file_explorer::FileExplorerState>,
@@ -1231,7 +1671,22 @@ async fn file_explorer_register_samba(
 }
 
 #[tauri::command]
-async fn file_explorer_close(
+async fn file_explorer_register_samba(
+    id: String,
+    profile_id: String,
+    state: State<'_, file_explorer::FileExplorerState>,
+) -> Result<(), SshCommandError> {
+    crate::audit::run_command::<_, _, (), SshCommandError>(
+        "file-explorer.register-samba",
+        serde_json::json!({ "id": id, "profile_id": profile_id }),
+        move || async move { file_explorer_register_samba_inner(id, profile_id, state).await },
+    )
+    .await
+}
+
+
+
+async fn file_explorer_close_inner(
     id: String,
     state: State<'_, file_explorer::FileExplorerState>,
 ) -> Result<bool, String> {
@@ -1239,7 +1694,21 @@ async fn file_explorer_close(
 }
 
 #[tauri::command]
-async fn file_explorer_op(
+async fn file_explorer_close(
+    id: String,
+    state: State<'_, file_explorer::FileExplorerState>,
+) -> Result<bool, String> {
+    crate::audit::run_command::<_, _, bool, String>(
+        "file-explorer.close",
+        serde_json::json!({ "id": id }),
+        move || async move { file_explorer_close_inner(id, state).await },
+    )
+    .await
+}
+
+
+
+async fn file_explorer_op_inner(
     id: String,
     action: String,
     path: String,
@@ -1269,7 +1738,31 @@ async fn file_explorer_op(
 }
 
 #[tauri::command]
-async fn file_explorer_upload(
+async fn file_explorer_op(
+    id: String,
+    action: String,
+    path: String,
+    target_path: Option<String>,
+    name: Option<String>,
+    new_name: Option<String>,
+    names: Option<Vec<String>>,
+    items: Option<Vec<Value>>,
+    search_string: Option<String>,
+    case_sensitive: Option<bool>,
+    show_hidden_items: Option<bool>,
+    state: State<'_, file_explorer::FileExplorerState>,
+) -> Result<Value, String> {
+    crate::audit::run_command::<_, _, Value, String>(
+        "file-explorer.op",
+        serde_json::json!({ "id": id, "action": action, "path": path, "target_path": target_path, "name": name, "new_name": new_name, "search_string": search_string, "case_sensitive": case_sensitive }),
+        move || async move { file_explorer_op_inner(id, action, path, target_path, name, new_name, names, items, search_string, case_sensitive, show_hidden_items, state).await },
+    )
+    .await
+}
+
+
+
+async fn file_explorer_upload_inner(
     id: String,
     path: String,
     filename: String,
@@ -1281,7 +1774,25 @@ async fn file_explorer_upload(
 }
 
 #[tauri::command]
-async fn file_explorer_download(
+async fn file_explorer_upload(
+    id: String,
+    path: String,
+    filename: String,
+    data_base64: String,
+    overwrite: Option<bool>,
+    state: State<'_, file_explorer::FileExplorerState>,
+) -> Result<Value, String> {
+    crate::audit::run_command::<_, _, Value, String>(
+        "file-explorer.upload",
+        serde_json::json!({ "id": id, "path": path, "filename": filename, "overwrite": overwrite }),
+        move || async move { file_explorer_upload_inner(id, path, filename, data_base64, overwrite, state).await },
+    )
+    .await
+}
+
+
+
+async fn file_explorer_download_inner(
     id: String,
     path: String,
     names: Vec<String>,
@@ -1291,12 +1802,39 @@ async fn file_explorer_download(
 }
 
 #[tauri::command]
-fn tunnels_list(state: State<'_, tunnels::TunnelState>) -> Vec<tunnels::TunnelSnapshot> {
+async fn file_explorer_download(
+    id: String,
+    path: String,
+    names: Vec<String>,
+    state: State<'_, file_explorer::FileExplorerState>,
+) -> Result<Value, String> {
+    crate::audit::run_command::<_, _, Value, String>(
+        "file-explorer.download",
+        serde_json::json!({ "id": id, "path": path, "names": names }),
+        move || async move { file_explorer_download_inner(id, path, names, state).await },
+    )
+    .await
+}
+
+
+
+fn tunnels_list_inner(state: State<'_, tunnels::TunnelState>) -> Vec<tunnels::TunnelSnapshot> {
     tunnels::list(&state)
 }
 
 #[tauri::command]
-async fn tunnels_start(
+async fn tunnels_list(state: State<'_, tunnels::TunnelState>) -> Result<Vec<tunnels::TunnelSnapshot>, String> {
+    crate::audit::run_command::<_, _, Vec<tunnels::TunnelSnapshot>, String>(
+        "tunnels.list",
+        serde_json::json!({}),
+        move || async move { Ok(tunnels_list_inner(state)) },
+    )
+    .await
+}
+
+
+
+async fn tunnels_start_inner(
     tunnel_id: String,
     state: State<'_, tunnels::TunnelState>,
     app: AppHandle,
@@ -1305,17 +1843,54 @@ async fn tunnels_start(
 }
 
 #[tauri::command]
-async fn tunnels_stop(tunnel_id: String, state: State<'_, tunnels::TunnelState>) -> Result<bool, String> {
+async fn tunnels_start(
+    tunnel_id: String,
+    state: State<'_, tunnels::TunnelState>,
+    app: AppHandle,
+) -> Result<tunnels::TunnelSnapshot, String> {
+    crate::audit::run_command::<_, _, tunnels::TunnelSnapshot, String>(
+        "tunnels.start",
+        serde_json::json!({ "tunnel_id": tunnel_id }),
+        move || async move { tunnels_start_inner(tunnel_id, state, app).await },
+    )
+    .await
+}
+
+
+
+async fn tunnels_stop_inner(tunnel_id: String, state: State<'_, tunnels::TunnelState>) -> Result<bool, String> {
     Ok(tunnels::stop(&state, tunnel_id).await)
 }
 
 #[tauri::command]
-async fn tunnels_stop_all(state: State<'_, tunnels::TunnelState>) -> Result<bool, String> {
+async fn tunnels_stop(tunnel_id: String, state: State<'_, tunnels::TunnelState>) -> Result<bool, String> {
+    crate::audit::run_command::<_, _, bool, String>(
+        "tunnels.stop",
+        serde_json::json!({ "tunnel_id": tunnel_id }),
+        move || async move { tunnels_stop_inner(tunnel_id, state).await },
+    )
+    .await
+}
+
+
+
+async fn tunnels_stop_all_inner(state: State<'_, tunnels::TunnelState>) -> Result<bool, String> {
     Ok(tunnels::stop_all(&state).await)
 }
 
 #[tauri::command]
-fn tunnels_resolve_approval(
+async fn tunnels_stop_all(state: State<'_, tunnels::TunnelState>) -> Result<bool, String> {
+    crate::audit::run_command::<_, _, bool, String>(
+        "tunnels.stop-all",
+        serde_json::json!({}),
+        move || async move { tunnels_stop_all_inner(state).await },
+    )
+    .await
+}
+
+
+
+fn tunnels_resolve_approval_inner(
     request_id: String,
     approved: bool,
     trust_source: Option<bool>,
@@ -1333,6 +1908,25 @@ fn tunnels_resolve_approval(
     tunnel_handled || tool_handled
 }
 
+#[tauri::command]
+async fn tunnels_resolve_approval(
+    request_id: String,
+    approved: bool,
+    trust_source: Option<bool>,
+    state: State<'_, tunnels::TunnelState>,
+    approval_state: State<'_, std::sync::Arc<approval_bridge::ApprovalBridgeState>>,
+    app: AppHandle,
+) -> Result<bool, String> {
+    crate::audit::run_command::<_, _, bool, String>(
+        "tunnels.resolve-approval",
+        serde_json::json!({ "request_id": request_id, "approved": approved, "trust_source": trust_source }),
+        move || async move { Ok(tunnels_resolve_approval_inner(request_id, approved, trust_source, state, approval_state, app)) },
+    )
+    .await
+}
+
+
+
 fn state_emit(app: &AppHandle, state: &tunnels::TunnelState) {
     let _ = app.emit(
         &support::event_name("tunnels.status-changed"),
@@ -1340,8 +1934,7 @@ fn state_emit(app: &AppHandle, state: &tunnels::TunnelState) {
     );
 }
 
-#[tauri::command]
-async fn ssh_metrics(
+async fn ssh_metrics_inner(
     id: String,
     state: State<'_, PtyState>,
 ) -> Result<Value, String> {
@@ -1441,7 +2034,21 @@ async fn ssh_metrics(
 }
 
 #[tauri::command]
-fn local_file_save_temp(
+async fn ssh_metrics(
+    id: String,
+    state: State<'_, PtyState>,
+) -> Result<Value, String> {
+    crate::audit::run_command::<_, _, Value, String>(
+        "ssh.metrics",
+        serde_json::json!({ "id": id }),
+        move || async move { ssh_metrics_inner(id, state).await },
+    )
+    .await
+}
+
+
+
+fn local_file_save_temp_inner(
     filename: String,
     buffer: Vec<u8>,
     folder: Option<String>,
@@ -1468,7 +2075,22 @@ fn local_file_save_temp(
 }
 
 #[tauri::command]
-fn local_file_open(file_path: String) -> Value {
+async fn local_file_save_temp(
+    filename: String,
+    buffer: Vec<u8>,
+    folder: Option<String>,
+) -> Result<Value, String> {
+    crate::audit::run_command::<_, _, Value, String>(
+        "local-file.save-temp",
+        serde_json::json!({ "filename": filename, "folder": folder }),
+        move || async move { Ok(local_file_save_temp_inner(filename, buffer, folder)) },
+    )
+    .await
+}
+
+
+
+fn local_file_open_inner(file_path: String) -> Value {
     let path = PathBuf::from(&file_path);
     if !path.exists() {
         return json!({"success": false, "error": "File not found"});
@@ -1499,7 +2121,18 @@ fn local_file_open(file_path: String) -> Value {
 }
 
 #[tauri::command]
-fn local_file_read(file_path: String) -> Value {
+async fn local_file_open(file_path: String) -> Result<Value, String> {
+    crate::audit::run_command::<_, _, Value, String>(
+        "local-file.open",
+        serde_json::json!({ "file_path": file_path }),
+        move || async move { Ok(local_file_open_inner(file_path)) },
+    )
+    .await
+}
+
+
+
+fn local_file_read_inner(file_path: String) -> Value {
     let path = PathBuf::from(&file_path);
     match std::fs::metadata(&path) {
         Ok(meta) if !meta.is_file() => json!({"success": false, "error": "Not a file"}),
@@ -1516,7 +2149,18 @@ fn local_file_read(file_path: String) -> Value {
 }
 
 #[tauri::command]
-fn local_file_watch(
+async fn local_file_read(file_path: String) -> Result<Value, String> {
+    crate::audit::run_command::<_, _, Value, String>(
+        "local-file.read",
+        serde_json::json!({ "file_path": file_path }),
+        move || async move { Ok(local_file_read_inner(file_path)) },
+    )
+    .await
+}
+
+
+
+fn local_file_watch_inner(
     file_path: String,
     state: State<'_, LocalFileState>,
     app: AppHandle,
@@ -1562,7 +2206,22 @@ fn local_file_watch(
 }
 
 #[tauri::command]
-fn local_file_unwatch(file_path: String, state: State<'_, LocalFileState>) -> Value {
+async fn local_file_watch(
+    file_path: String,
+    state: State<'_, LocalFileState>,
+    app: AppHandle,
+) -> Result<Value, String> {
+    crate::audit::run_command::<_, _, Value, String>(
+        "local-file.watch",
+        serde_json::json!({ "file_path": file_path }),
+        move || async move { Ok(local_file_watch_inner(file_path, state, app)) },
+    )
+    .await
+}
+
+
+
+fn local_file_unwatch_inner(file_path: String, state: State<'_, LocalFileState>) -> Value {
     if let Ok(mut watchers) = state.watchers.lock() {
         if let Some(flag) = watchers.remove(&file_path) {
             flag.store(false, Ordering::Relaxed);
@@ -1572,7 +2231,18 @@ fn local_file_unwatch(file_path: String, state: State<'_, LocalFileState>) -> Va
 }
 
 #[tauri::command]
-fn open_native_url(url: String) -> Result<(), String> {
+async fn local_file_unwatch(file_path: String, state: State<'_, LocalFileState>) -> Result<Value, String> {
+    crate::audit::run_command::<_, _, Value, String>(
+        "local-file.unwatch",
+        serde_json::json!({ "file_path": file_path }),
+        move || async move { Ok(local_file_unwatch_inner(file_path, state)) },
+    )
+    .await
+}
+
+
+
+fn open_native_url_inner(url: String) -> Result<(), String> {
     #[cfg(target_os = "linux")]
     {
         Command::new("xdg-open").arg(&url).spawn().map_err(|e| e.to_string())?;
@@ -1587,6 +2257,18 @@ fn open_native_url(url: String) -> Result<(), String> {
     }
     Ok(())
 }
+
+#[tauri::command]
+async fn open_native_url(url: String) -> Result<(), String> {
+    crate::audit::run_command::<_, _, (), String>(
+        "open-url",
+        serde_json::json!({ "url": url }),
+        move || async move { open_native_url_inner(url) },
+    )
+    .await
+}
+
+
 
 pub fn run() {
     let recorder = RecorderState {
@@ -1666,7 +2348,7 @@ pub fn run() {
             open_native_url
         ])
         .run(tauri::generate_context!())
-        .expect("error while running YAET");
+        .expect("error while running YAET2");
 }
 
 #[cfg(test)]

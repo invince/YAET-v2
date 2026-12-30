@@ -5,6 +5,7 @@ Tauri 2 + Rust rewrite of YAET — **Yet Another Endpoint Toolkit** (v1 keeps it
 Status: **M4 complete + P0/P1 agent-tool stubs closed** — M0 shell, M1 core/cipher/keyring/import, M2 execution lifecycle/policy/audit/agent registry, M3 SSH connector loop (PTY, exec/SFTP/SCP, port forwarding, proxies, host-key verification, recording), M4 unified `yaet2` CLI/MCP/ACP entry + approval bridge, plus detached jobs (`exec_detach`/`exec_read`/`exec_kill`) and PTY sessions (`session_attach`/`send`/`read`/`close`/`list`, local + SSH).
 
 - Parity matrix: [`docs/parity-matrix.md`](docs/parity-matrix.md)
+- Architecture (layers, crate deps, v1 comparison): [`docs/architecture.md`](docs/architecture.md)
 
 - Rewrite plan: [`docs/tauri-v2-rewrite-plan.md`](docs/tauri-v2-rewrite-plan.md)
 - M0 notes: [`docs/m0-spike.md`](docs/m0-spike.md)

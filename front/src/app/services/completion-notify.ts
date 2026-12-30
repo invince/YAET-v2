@@ -84,7 +84,7 @@ export function buildWebhookPayload(
     source: 'yaet-terminal',
     session: sessionLabel,
     kind: signal.kind,
-    title: signal.title || `YAET — ${sessionLabel}`,
+    title: signal.title || `YAET2 — ${sessionLabel}`,
     text,
     ts: now.toISOString(),
   };

@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "YAET",
+  "productName": "YAET2",
   "version": "8.3.0",
   "identifier": "io.github.invince.yaet",
   "build": {
@@ -13,7 +13,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "YAET",
+        "title": "YAET2",
         "width": 1200,
         "height": 800,
         "minWidth": 720,
