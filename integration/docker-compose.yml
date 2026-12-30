@@ -69,6 +69,32 @@ services:
       retries: 30
       start_period: 3s
 
+  vnc:
+    build:
+      context: ./docker
+      dockerfile: x11vnc.Dockerfile
+    image: yaet-v2-integration-x11vnc:bookworm
+    hostname: vnc
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 5900"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+      start_period: 5s
+
+  rdp:
+    build:
+      context: ./docker
+      dockerfile: xrdp.Dockerfile
+    image: yaet-v2-integration-xrdp:bookworm
+    hostname: rdp
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 3389"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+      start_period: 10s
+
   test:
     build:
       context: ..
@@ -83,6 +109,10 @@ services:
       ftp:
         condition: service_healthy
       samba:
+        condition: service_healthy
+      vnc:
+        condition: service_healthy
+      rdp:
         condition: service_healthy
     volumes:
       - ..:/src:ro
@@ -124,7 +154,9 @@ services:
         cargo test --locked -p yaet-integration-tests --test remote_integration -- --test-threads=1 &&
         cargo test --locked -p yaet-integration-tests --test telnet_integration -- --test-threads=1 &&
         cargo test --locked -p yaet-integration-tests --test ftp_integration -- --test-threads=1 &&
-        cargo test --locked -p yaet-integration-tests --test samba_integration -- --test-threads=1
+        cargo test --locked -p yaet-integration-tests --test samba_integration -- --test-threads=1 &&
+        cargo test --locked -p yaet-integration-tests --test vnc_integration -- --test-threads=1 &&
+        cargo test --locked -p yaet-integration-tests --test rdp_integration -- --test-threads=1
 
 volumes:
   ssh-keys:

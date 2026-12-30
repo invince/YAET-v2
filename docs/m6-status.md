@@ -14,13 +14,13 @@
 
 ## 已知缺口
 
-- VNC/RDP 没有 Docker 集成测试（`integration/tests` 无对应文件，compose 无 vnc/rdp 服务）。
-- 只有 `rdp.rs` 内 3 个 DER/RDCleanPath 协议单元测试，VNC 无自动化测试。
-- 没有 VNC 编码覆盖清单与延迟/CPU/内存测量数据；D6 退路例外已写入计划，但阈值判断尚未进行。
+- VNC/RDP Docker 集成测试已补：`integration/tests/vnc_integration.rs`、`rdp_integration.rs`，compose 含 `vnc`/`rdp` 服务。
+- VNC 基准记录见 `docs/m6-benchmark.md`（代理层延迟；WebView 内 noVNC 解码/渲染未测）。
+- 仍缺：真实 WebView 的 noVNC vs Rust 解码对比基准与编码组合测试；D6 暂维持退路例外。
 - 与 D6 目标态的差异：Rust 后端不做解码，前端仍负责解码与渲染。
 
 ## 下一步验证清单
 
-1. Docker 起 `tigervnc`/`x11vnc` 与 `xrdp`，补 `vnc_integration.rs` / `rdp_integration.rs`（WS 握手、RFB 版本/认证转发、TCP 失败返回 RDCleanPath error、TOFU pin、关闭释放端口）。
-2. 建基准：连接耗时、首帧时间、输入往返延迟、5 分钟内存增量、CPU 占用；记录 VNC 服务器启用的编码类型。
+1. ~~Docker 起 `x11vnc` 与 `xrdp`，补集成测试~~ — 已完成（见 `integration/tests/vnc_integration.rs`、`rdp_integration.rs`）。
+2. 建 WebView 基准：noVNC 解码/渲染首帧、输入往返延迟、5 分钟内存增量、CPU 占用、编码组合（Tight/Zlib/Hextile/Raw）。
 3. 依据基准结果决定：保留前端解码退路（维持 D6 例外）或改为 Rust 解码 + Tauri channel 推送 + canvas 绘制。

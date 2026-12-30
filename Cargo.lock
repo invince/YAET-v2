@@ -6839,6 +6839,7 @@ dependencies = [
  "yaet-cipher",
  "yaet-connectors",
  "yaet-core",
+ "yaet-ops",
  "yaet-tools",
 ]
 
@@ -6863,8 +6864,11 @@ dependencies = [
  "base64 0.22.1",
  "serde",
  "serde_json",
+ "sha1 0.10.7",
+ "sha2 0.10.9",
  "tempfile",
  "tokio",
+ "tokio-rustls",
  "yaet-connectors",
  "yaet-core",
  "yaet-keyring",

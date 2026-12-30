@@ -19,3 +19,4 @@ yaet-cipher = { path = "../crates/yaet-cipher" }
 yaet-core = { path = "../crates/yaet-core" }
 yaet-connectors = { path = "../crates/yaet-connectors" }
 yaet-tools = { path = "../crates/yaet-tools" }
+yaet-ops = { path = "../crates/yaet-ops" }

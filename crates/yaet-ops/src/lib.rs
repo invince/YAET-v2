@@ -7,6 +7,8 @@
 
 pub mod file_explorer;
 pub mod pty;
+pub mod rdp;
+pub mod vnc;
 pub mod support;
 pub mod tunnels;
 
