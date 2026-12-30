@@ -10,7 +10,7 @@
 v1 与 v2 都是这个模型。不同的是：
 
 - v1：Electron 主进程里跑 Node runtime，`adapter/`（ipc/ai/mcp/acp/cli）→ `runtime/execution` → `runtime/ops` → 插件（**每个插件独立子进程**）。
-- v2：单一二进制，`src-tauri/` 的薄命令层和 `yaet-surfaces`（mcp/acp/ai_chat/cli）是 adapter，`yaet-exec` 是 execution，`yaet-ops` 是 ops 层，`yaet-connectors` 是连接器，全部在**同一进程**里（tokio 任务），没有插件子进程。
+- v2：单一二进制，`src-tauri/` 的薄命令层和 `yaet-surfaces`（mcp/acp/ai_chat/cli）是 adapter，`yaet-exec` 是 execution，`yaet-ops` 是在 `human::run` 的 execute 闭包里执行的 ops 层（agent 路径则走 `yaet-tools`），`yaet-connectors` 是连接器，全部在**同一进程**里（tokio 任务），没有插件子进程。
 
 ## 2. 分层图
 
@@ -21,10 +21,10 @@ flowchart TB
         PluginUI["plugins/* · 10 v1 plugin UIs<br/>most backends replaced by Rust commands"]
     end
 
-    subgraph Adapters["Interfaces (adapters)"]
+    subgraph Adapters["Interfaces (adapters) — declare intent only"]
         subgraph Headless["Headless"]
-            MCP["yaet-surfaces/mcp.rs<br/>stdio · 21 tools · run_tool"]
-            ACP["yaet-surfaces/acp.rs<br/>stdio · run_tool"]
+            MCP["yaet-surfaces/mcp.rs<br/>stdio · 21 tools · dispatch → run_tool"]
+            ACP["yaet-surfaces/acp.rs<br/>stdio · dispatch → run_tool"]
             CLI["yaet-surfaces/cli.rs<br/>mcp/acp/doctor/masterkey/<br/>known-hosts/profiles/replay/cloud"]
             AIChat["yaet-surfaces/ai_chat.rs<br/>chat loop · ACP prompt bridge"]
         end
@@ -33,31 +33,31 @@ flowchart TB
             AI["ai_commands.rs · thin adapter<br/>provider settings · approval · events"]
             AuditWrap["audit.rs · run_command / run_infallible<br/>every command → run_human (ingress→result)"]
             Bridge2["approval_bridge.rs<br/>TauriApprovalChannel (policy.approval-*)"]
-            Proxy["vnc.rs · rdp.rs · thin adapters<br/>EventSink → Tauri emit"]
+            ProxyAdapters["vnc.rs · rdp.rs · thin adapters<br/>EventSink → Tauri emit"]
         end
     end
 
-    subgraph Ops["crates/yaet-ops · human-facing operations"]
+    subgraph Exec["crates/yaet-exec · the one lifecycle"]
+        RunTool["tool_runner::run_tool → agent::run<br/>ingress → decision → approval → result"]
+        RunHuman["human::run<br/>ingress → result (no policy)<br/>executes the adapter's closure"]
+        Approval["Arc&lt;dyn ApprovalChannel&gt;<br/>missing channel ⇒ ask fails closed"]
+    end
+
+    subgraph PolicyAudit["Policy / Audit (pure logic)"]
+        Policy["yaet-policy<br/>action · decide · matcher · rules<br/>grants · approval_queue · policy_config"]
+        Audit["yaet-audit<br/>JSONL · redaction · retention · truncation"]
+    end
+
+    subgraph Ops["crates/yaet-ops · operations run inside human::run's closure"]
         FileExp["file_explorer.rs<br/>SFTP / FTP / SMB sessions"]
         Tunnels["tunnels.rs<br/>start/stop · supervisor · approvals (TunnelSinks)"]
         Pty["pty.rs<br/>local/ssh/telnet/serial · recording · metrics"]
         ProxyCore["vnc.rs · rdp.rs<br/>WS ↔ RFB / RDCleanPath proxies (EventSink)"]
     end
 
-    subgraph Exec["crates/yaet-exec · the one lifecycle"]
-        RunTool["tool_runner::run_tool → agent::run<br/>ingress → decision → approval → result"]
-        RunHuman["human::run<br/>ingress → result (no policy)"]
-        Approval["Arc&lt;dyn ApprovalChannel&gt;<br/>missing channel ⇒ ask fails closed"]
-    end
-
     subgraph Tools["crates/yaet-tools · 21 shared agent tools"]
         Registry["ToolRegistry · ToolContext<br/>profile-only credential guard"]
         ToolImpl["local · remote · detached · sessions<br/>ftp · samba · winrm"]
-    end
-
-    subgraph PolicyAudit["Policy / Audit (pure logic)"]
-        Policy["yaet-policy<br/>action · decide · matcher · rules<br/>grants · approval_queue · policy_config"]
-        Audit["yaet-audit<br/>JSONL · redaction · retention · truncation"]
     end
 
     subgraph Connectors["crates/yaet-connectors · in-process modules (not plugins)"]
@@ -74,27 +74,25 @@ flowchart TB
     Cmds --> AuditWrap
     AI --> AuditWrap
     AuditWrap --> RunHuman
-    Cmds --> Ops
-    Cmds --> Proxy
+
     MCP --> RunTool
     ACP --> RunTool
     AI --> AIChat
     AIChat --> RunTool
     CLI --> RunHuman
-    Proxy --> ProxyCore
 
     RunTool --> Approval
     RunTool --> Policy
     RunTool --> Audit
     RunTool --> Registry
     RunHuman --> Audit
-    RunHuman --> Registry
+    RunHuman --> Ops
+    RunHuman --> ProxyAdapters
     Bridge2 --> Approval
     Approval --> Bridge2
 
     Ops --> Conn
     Ops --> Tools
-    ProxyCore --> Conn
     Registry --> Conn
     ToolImpl --> Conn
     Conn --> CoreCrates
@@ -167,7 +165,7 @@ flowchart BT
 
 | 维度 | v1 (Electron + Node) | v2 (Tauri + Rust) | 一致? |
 |---|---|---|---|
-| 分层 | adapter → runtime(execution/policy/audit/ops) → 插件 | adapter（tauri 命令 + yaet-surfaces）→ yaet-exec → yaet-ops / yaet-tools → yaet-connectors | ✅ 概念一致 |
+| 分层 | adapter → runtime(execution/policy/audit/ops) → 插件 | adapter（tauri 命令 + yaet-surfaces）→ yaet-exec（agent 走 tools，human 走 ops）→ yaet-ops / yaet-tools → yaet-connectors | ✅ 概念一致 |
 | 唯一生命周期 | `runTool` / `humanExecution`，adapters 不写 policy/audit | `yaet_exec::run_tool` / `run_human`，audit writers 只在 yaet-audit | ✅ |
 | Agent 接口 credential-blind | profileId/profileName only，拒绝手工字段 | 同一套 `MANUAL_CREDENTIALS_FORBIDDEN` | ✅ |
 | deny 地板 / fail-closed | `deny` 不可放宽，ask 无 UI 立即拒 | 同语义（`yaet-policy/policy_config.rs`、`agent.rs`） | ✅ |
