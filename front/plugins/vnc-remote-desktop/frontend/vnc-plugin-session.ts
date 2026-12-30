@@ -34,9 +34,13 @@ export class VncPluginSession extends Session {
       err => {
         this.spinner.hide();
         console.error('[vnc] connect error', err);
-        const raw = err?.message || err?.error || (typeof err === 'string' ? err : '');
-        const text = raw || (typeof err?.toString === 'function' ? String(err) : '');
-        const message = (text && text !== '[object Object]') ? text : JSON.stringify(err);
+        const parts: string[] = [];
+        const push = (v: unknown) => { if (typeof v === 'string' && v && v !== '[object Object]') parts.push(v); };
+        push(err?.message);
+        push(err?.error);
+        if (typeof err === 'string') push(err);
+        try { push(String(err)); } catch {}
+        const message = parts.find(Boolean) || JSON.stringify(err);
         this.notification.error('ERROR: ' + (message || 'Unknown VNC error'));
       }
     );

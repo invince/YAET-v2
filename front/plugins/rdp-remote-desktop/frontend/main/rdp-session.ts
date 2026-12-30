@@ -51,9 +51,15 @@ export class RdpSession extends Session {
       .catch(err => {
         void this.spinner.hide();
         console.error('[rdp] connect error', err);
-        const raw = err?.message || err?.error || (typeof err === 'string' ? err : '');
-        const text = raw || (typeof err?.toString === 'function' ? String(err) : '');
-        const message = (text && text !== '[object Object]') ? text : JSON.stringify(err);
+        const parts: string[] = [];
+        const push = (v: unknown) => { if (typeof v === 'string' && v && v !== '[object Object]') parts.push(v); };
+        push(err?.message);
+        push(err?.error);
+        if (typeof err === 'string') push(err);
+        try { if (typeof err?.kind === 'function') push('kind=' + err.kind()); } catch {}
+        try { if (typeof err?.backtrace === 'function') push(err.backtrace()); } catch {}
+        try { push(String(err)); } catch {}
+        const message = parts.find(Boolean) || JSON.stringify(err);
         this.notification.error('ERROR: ' + (message || 'Unknown RDP error'));
       });
     super.open();
