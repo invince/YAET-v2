@@ -30,6 +30,7 @@ yaet-exec = { path = "../crates/yaet-exec" }
 yaet-keyring = { path = "../crates/yaet-keyring" }
 yaet-policy = { path = "../crates/yaet-policy" }
 yaet-tools = { path = "../crates/yaet-tools" }
+yaet-ops = { path = "../crates/yaet-ops" }
 yaet-session = { path = "../crates/yaet-session" }
 yaet-ai = { path = "../crates/yaet-ai" }
 yaet-surfaces = { path = "../crates/yaet-surfaces" }

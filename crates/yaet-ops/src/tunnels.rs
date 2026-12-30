@@ -1,19 +1,23 @@
-//! GUI SSH tunnel manager (local / remote / dynamic SOCKS5).
+//! SSH tunnel manager (local / remote / dynamic SOCKS5).
 //!
-//! Only tunnel ids cross the IPC boundary; rules, credentials, proxies and
-//! jumpers are re-read from the encrypted config server-side on every start.
-//! Public remote forwards (0.0.0.0) ask the user before accepting each
-//! inbound connection via the same policy approval event as v1; timeout or
-//! approval failure rejects the channel (fail closed).
+//! Mirrors v1 `runtime/ops/tunnels`: only tunnel ids come from the caller;
+//! rules, credentials, proxies and jumpers are re-read from the encrypted
+//! config server-side on every start. Public remote forwards (0.0.0.0) ask the
+//! user before accepting each inbound connection via the same policy approval
+//! event as v1; timeout or approval failure rejects the channel (fail closed).
+//!
+//! The Tauri shell injects two thin callbacks (`EventSink`) so this crate has
+//! no Tauri dependency.
 
 use std::collections::HashMap;
+use std::future::Future;
+use std::pin::Pin;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde::Serialize;
 use serde_json::{json, Value};
-use tauri::{AppHandle, Emitter};
 use tokio::sync::oneshot;
 use yaet_connectors::{
     RemoteForwardApproval, RemoteForwardApprover, SshClient, SshConnection, Socks5Forward,
@@ -21,7 +25,7 @@ use yaet_connectors::{
 use yaet_core::KnownHosts;
 use yaet_tools::resolve_tunnel_by_id;
 
-use crate::support::{current_context, event_name};
+use crate::support::current_context;
 
 const APPROVAL_TIMEOUT: Duration = Duration::from_secs(60);
 const TRUST_TTL: Duration = Duration::from_secs(600);
@@ -33,9 +37,30 @@ const RECONNECT_DELAYS: [Duration; 3] = [
 ];
 static REQUEST_SEQ: AtomicU64 = AtomicU64::new(1);
 
+/// Emit `tunnels.status-changed` (list of snapshots).
+pub type StatusSink = Arc<dyn Fn(Vec<TunnelSnapshot>) + Send + Sync>;
+/// Emit `policy.approval-pending` with the payload built here.
+pub type ApprovalSink = Arc<dyn Fn(Value) + Send + Sync>;
+/// Spawn a background task (tokio in headless, Tauri async runtime in GUI).
+pub type SpawnFn = Arc<dyn Fn(Pin<Box<dyn Future<Output = ()> + Send + 'static>>) + Send + Sync>;
+
+#[derive(Clone)]
+pub struct TunnelSinks {
+    pub status: StatusSink,
+    pub approval: ApprovalSink,
+    pub spawn: SpawnFn,
+}
+
+impl std::fmt::Debug for TunnelSinks {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("TunnelSinks")
+    }
+}
+
 #[derive(Clone)]
 pub struct TunnelState {
     inner: Arc<TunnelInner>,
+    sinks: TunnelSinks,
 }
 
 #[derive(Default)]
@@ -45,10 +70,11 @@ struct TunnelInner {
     trust: Mutex<HashMap<String, Instant>>,
 }
 
-impl Default for TunnelState {
-    fn default() -> Self {
+impl TunnelState {
+    pub fn new(sinks: TunnelSinks) -> Self {
         Self {
             inner: Arc::new(TunnelInner::default()),
+            sinks,
         }
     }
 }
@@ -93,18 +119,18 @@ struct TunnelApprovalOutcome {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TunnelSnapshot {
-    tunnel_id: String,
-    profile_id: String,
-    profile_name: String,
-    tunnel_name: String,
-    rule: Value,
-    status: String,
-    error: String,
-    bytes_up: u64,
-    bytes_down: u64,
-    started_at: i64,
-    actual_local_port: u32,
-    reconnect_attempt: u32,
+    pub tunnel_id: String,
+    pub profile_id: String,
+    pub profile_name: String,
+    pub tunnel_name: String,
+    pub rule: Value,
+    pub status: String,
+    pub error: String,
+    pub bytes_up: u64,
+    pub bytes_down: u64,
+    pub started_at: i64,
+    pub actual_local_port: u32,
+    pub reconnect_attempt: u32,
 }
 
 fn now_millis() -> i64 {
@@ -121,12 +147,6 @@ impl TunnelInner {
         list.sort_by(|a, b| a.tunnel_id.cmp(&b.tunnel_id));
         list
     }
-
-    fn emit(&self, app: &AppHandle) {
-        let list = self.snapshot_list();
-        let _ = app.emit(&event_name("tunnels.status-changed"), list);
-    }
-
 
     fn update_snapshot<F: FnOnce(&mut TunnelSnapshot)>(&self, tunnel_id: &str, f: F) {
         let mut guard = self.entries.lock().unwrap_or_else(|e| e.into_inner());
@@ -147,6 +167,10 @@ impl TunnelInner {
     }
 }
 
+fn emit_list(sinks: &TunnelSinks, inner: &TunnelInner) {
+    (sinks.status)(inner.snapshot_list());
+}
+
 fn ssh_client_for(
     ctx: &yaet_tools::ToolContext,
     config: &yaet_connectors::SshConfig,
@@ -160,14 +184,14 @@ fn ssh_client_for(
 }
 
 fn make_approver(
-    app: AppHandle,
+    sinks: TunnelSinks,
     inner: Arc<TunnelInner>,
     tunnel_id: String,
     tunnel_name: String,
     dst_port: u32,
 ) -> RemoteForwardApprover {
     Arc::new(move |request: RemoteForwardApproval| {
-        let app = app.clone();
+        let sinks = sinks.clone();
         let inner = Arc::clone(&inner);
         let tunnel_id = tunnel_id.clone();
         let tunnel_name = tunnel_name.clone();
@@ -194,18 +218,15 @@ fn make_approver(
             } else {
                 return false;
             }
-            let _ = app.emit(
-                &event_name("policy.approval-pending"),
-                json!({
-                    "kind": "tunnel",
-                    "requestId": request_id,
-                    "tunnelId": tunnel_id,
-                    "tunnelName": tunnel_name,
-                    "srcIP": src_ip,
-                    "srcPort": request.originator_port,
-                    "dstPort": dst_port,
-                }),
-            );
+            (sinks.approval)(json!({
+                "kind": "tunnel",
+                "requestId": request_id,
+                "tunnelId": tunnel_id,
+                "tunnelName": tunnel_name,
+                "srcIP": src_ip,
+                "srcPort": request.originator_port,
+                "dstPort": dst_port,
+            }));
             let outcome = tokio::time::timeout(APPROVAL_TIMEOUT, rx)
                 .await
                 .ok()
@@ -276,7 +297,7 @@ fn snapshot_from_resolved(resolved: &yaet_tools::ResolvedTunnel) -> TunnelSnapsh
 /// Establish the forwarding for a tunnel, updating the stored snapshot.
 async fn establish(
     inner: &Arc<TunnelInner>,
-    app: &AppHandle,
+    sinks: &TunnelSinks,
     tunnel_id: &str,
     reconnect_attempt: u32,
 ) -> Result<TunnelSnapshot, String> {
@@ -302,7 +323,7 @@ async fn establish(
             );
         }
     }
-    inner.emit(app);
+    emit_list(sinks, inner);
 
     let result: Result<(ActiveForward, u32), String> = match rule.tunnel_type.as_str() {
         "local" => {
@@ -359,7 +380,7 @@ async fn establish(
         "remote" => {
             let approver = if public_bind {
                 Some(make_approver(
-                    app.clone(),
+                    sinks.clone(),
                     Arc::clone(inner),
                     tunnel_id.to_string(),
                     resolved.tunnel_name.clone(),
@@ -426,7 +447,7 @@ async fn establish(
                 entry.snapshot.reconnect_attempt = reconnect_attempt;
                 let snap = entry.snapshot.clone();
                 drop(guard);
-                inner.emit(app);
+                emit_list(sinks, inner);
                 Ok(snap)
             } else {
                 Err("tunnel entry vanished".into())
@@ -442,9 +463,11 @@ async fn establish(
     }
 }
 
-fn spawn_supervisor(state: &TunnelState, app: AppHandle, tunnel_id: String) {
+fn spawn_supervisor(state: &TunnelState, tunnel_id: String) {
     let inner = Arc::clone(&state.inner);
-    tauri::async_runtime::spawn(async move {
+    let sinks = state.sinks.clone();
+    let spawn = Arc::clone(&sinks.spawn);
+    spawn(Box::pin(async move {
         'supervise: loop {
             // Wait for the active connection to drop (or the tunnel to stop).
             loop {
@@ -493,7 +516,7 @@ fn spawn_supervisor(state: &TunnelState, app: AppHandle, tunnel_id: String) {
                         guard.get_mut(&tunnel_id).and_then(|e| e.active.take())
                     };
                     teardown_active(taken).await;
-                    inner.emit(&app);
+                    emit_list(&sinks, &inner);
                     return;
                 }
                 // Release the dead forwarding before retrying.
@@ -512,7 +535,7 @@ fn spawn_supervisor(state: &TunnelState, app: AppHandle, tunnel_id: String) {
                     );
                     snap.reconnect_attempt = attempt;
                 });
-                inner.emit(&app);
+                emit_list(&sinks, &inner);
                 tokio::time::sleep(delay).await;
                 let still_wanted = {
                     let guard = inner.entries.lock().unwrap_or_else(|e| e.into_inner());
@@ -524,19 +547,19 @@ fn spawn_supervisor(state: &TunnelState, app: AppHandle, tunnel_id: String) {
                 if !still_wanted {
                     return;
                 }
-                match establish(&inner, &app, &tunnel_id, attempt).await {
+                match establish(&inner, &sinks, &tunnel_id, attempt).await {
                     Ok(_) => continue 'supervise,
                     Err(err) => {
                         inner.update_snapshot(&tunnel_id, |snap| {
                             snap.status = "reconnecting".into();
                             snap.error = err;
                         });
-                        inner.emit(&app);
+                        emit_list(&sinks, &inner);
                     }
                 }
             }
         }
-    });
+    }));
 }
 
 async fn teardown_active(active: Option<ActiveForward>) {
@@ -569,7 +592,6 @@ async fn teardown_active(active: Option<ActiveForward>) {
 
 pub async fn start(
     state: &TunnelState,
-    app: AppHandle,
     tunnel_id: String,
 ) -> Result<TunnelSnapshot, String> {
     // Idempotent while active/starting/reconnecting.
@@ -586,9 +608,9 @@ pub async fn start(
     }
     stop(state, tunnel_id.clone()).await;
 
-    match establish(&state.inner, &app, &tunnel_id, 0).await {
+    match establish(&state.inner, &state.sinks, &tunnel_id, 0).await {
         Ok(snapshot) => {
-            spawn_supervisor(state, app, tunnel_id);
+            spawn_supervisor(state, tunnel_id);
             Ok(snapshot)
         }
         Err(message) => {
@@ -596,7 +618,7 @@ pub async fn start(
                 snap.status = "error".into();
                 snap.error = message.clone();
             });
-            state.inner.emit(&app);
+            emit_list(&state.sinks, &state.inner);
             Err(message)
         }
     }

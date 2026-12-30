@@ -15,7 +15,7 @@ use yaet_core::KnownHosts;
 use yaet_tools::{resolve_ftp_profile_by_ref, resolve_ssh_profile_by_ref};
 
 use crate::support::current_context;
-use crate::SshCommandError;
+use crate::{SshCommandError, TrustOnceInput};
 
 pub enum FileSession {
     Sftp {
@@ -57,7 +57,7 @@ pub async fn register(
     state: &FileExplorerState,
     id: String,
     profile_id: String,
-    trust_once: Option<crate::TrustOnceInput>,
+    trust_once: Option<TrustOnceInput>,
 ) -> Result<(), SshCommandError> {
     if state
         .sessions

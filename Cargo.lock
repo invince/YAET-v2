@@ -6857,6 +6857,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "yaet-ops"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "yaet-connectors",
+ "yaet-core",
+ "yaet-keyring",
+ "yaet-session",
+ "yaet-tools",
+]
+
+[[package]]
 name = "yaet-policy"
 version = "0.1.0"
 dependencies = [
@@ -6945,6 +6961,7 @@ dependencies = [
  "yaet-core",
  "yaet-exec",
  "yaet-keyring",
+ "yaet-ops",
  "yaet-policy",
  "yaet-session",
  "yaet-surfaces",

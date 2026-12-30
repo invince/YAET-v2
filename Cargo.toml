@@ -8,6 +8,7 @@ members = [
   "crates/yaet-audit",
   "crates/yaet-exec",
   "crates/yaet-tools",
+  "crates/yaet-ops",
   "crates/yaet-session",
   "crates/yaet-connectors",
   "crates/yaet-ai",

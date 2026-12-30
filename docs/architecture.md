@@ -27,11 +27,12 @@ flowchart TB
             ACP["yaet-surfaces/acp.rs<br/>stdio · run_tool"]
             CLI["yaet-surfaces/cli.rs<br/>mcp/acp/doctor/masterkey/<br/>known-hosts/profiles/replay/cloud"]
         end
-        subgraph Tauri["src-tauri (Tauri shell = fat adapter)"]
+        subgraph Tauri["src-tauri (Tauri shell · thin adapter)"]
             Cmds["lib.rs · 52 commands<br/>ai_commands.rs · 8 commands"]
             AI["ai chat loop<br/>yaet-ai provider + dispatch"]
             Bridge2["approval_bridge.rs<br/>TauriApprovalChannel (policy.approval-*)"]
-            Direct["file_explorer.rs · tunnels.rs · pty_*_open<br/>direct connector/core calls (no audit wrapper)"]
+            Ops["yaet-ops (ops layer)<br/>file_explorer · tunnels · pty · support"]
+            Direct["all commands wrapped by audit.rs<br/>run_command → run_human (ingress→result)"]
             Proxy["rdp.rs · vnc.rs<br/>RDCleanPath / WebSocket proxy only"]
         end
     end
@@ -67,7 +68,10 @@ flowchart TB
     ACP --> RunTool
     AI --> RunTool
     CLI --> RunHuman
-    Direct --> Conn
+    Direct --> Ops
+    Direct --> RunHuman
+    Ops --> Conn
+    Ops --> Tools
     Proxy --> Conn
 
     RunTool --> Approval
@@ -99,6 +103,7 @@ flowchart BT
     exec["yaet-exec"]
     tools["yaet-tools"]
     session["yaet-session"]
+    ops["yaet-ops"]
     ai["yaet-ai"]
     surfaces["yaet-surfaces"]
     tauri["src-tauri (yaet2)"]
@@ -135,6 +140,12 @@ flowchart BT
     keyring --> tauri
     connectors --> tauri
     session --> tauri
+    ops --> tauri
+    tools --> ops
+    connectors --> ops
+    core --> ops
+    keyring --> ops
+    session --> ops
 ```
 
 没有 `yaet-plugin` crate；v2 还没有插件运行时（parity-matrix 标 ⛔）。
@@ -150,7 +161,7 @@ flowchart BT
 | 唯一 approval queue | `runtime/policy/approvalQueue.js` | `yaet-policy/approval_queue.rs` + 唯一 UI 通道 approval_bridge.rs | ✅ |
 | 人类路径审计 | IPC/CLI 都过 humanExecution（有审计，不过 policy） | 只有 CLI 走 `run_human`；**Tauri 命令层没有审计包装** | ❌ 见 §5 |
 | 连接器载体 | 全部是 plugin（Electron 插件，后端独立子进程） | 编译进 `yaet-connectors` 的模块，同进程 | 🔁 按 D3/D4 有意更换；插件运行时未做 |
-| 文件浏览器 | plugin `createRoutes` → IPC | `src-tauri/file_explorer.rs` 命令直接调 connector（不经 tools/exec） | 🟠 同进程、可接受，但没有审计 |
+| 文件浏览器 | plugin `createRoutes` → IPC | `yaet-ops/file_explorer`（Tauri 命令只做参数适配；审计走 IPC wrapper） | ✅ 业务已下沉到 yaet-ops |
 | RDP/VNC | 插件后端只是 WS 代理；WebView 里 ironrdp-wasm / noVNC 解码渲染 | `src-tauri/rdp.rs` / `vnc.rs` 仍是 WS 代理；前端仍用 ironrdp-wasm / noVNC | ❌ 与计划 D6（Rust 解码 + canvas）不一致，等同 v1 |
 | AI chat | `adapter/ai/`（chat + functionLoop）在 runtime 进程内 | provider 拆到 `yaet-ai`，chat loop + 工具分发在 `src-tauri/ai_commands.rs` | 🟠 逻辑在 Tauri 层，不在 surfaces |
 | 前端 | Angular，`window.electronAPI` | Angular 原样复制 + `tauri-bridge.ts` 兼容层 | ✅ 按 D2 |
@@ -163,7 +174,7 @@ flowchart BT
 **偏差（按严重度）**：
 
 1. **Tauri 人类路径没有审计**。v1 用 `execution/entries/ipc.js` 统一包住 `ipcMain`，每个 IPC 写 `ingress → result`。v2 的 52 个 `#[tauri::command]` 直接调 `yaet-connectors` / `yaet-tools::resolve_*` / `yaet-core`，没有过 `run_human`，也没有入口封装。这正是 v1 `AI-Integration.md` 强调“跳过 policy 是决定，跳过 trail 不是”。`yaet-exec::run_human` 目前只有 CLI 在用。这是 v2 与 v1 架构最大的不一致。
-2. **`src-tauri` 是“胖 adapter”**。`file_explorer.rs`（774 行）直接调 connector 做 SFTP/FTP/SMB 全部操作，`tunnels.rs` 直接编隧道和重连，`lib.rs` 里 `ssh_pty_open` / `telnet_pty_open` / `serial_pty_open` 自己解析 profile/凭据/PTY。v1 的 ops 层在 `runtime/ops`，Tauri 命令只是薄壳。v2 应把这些下沉到 `yaet-tools`/`yaet-connectors` 的 ops 函数，命令层只做参数转换。
+2. **~~`src-tauri` 是“胖 adapter”~~（已修）**：业务已下沉到 `crates/yaet-ops`（`file_explorer.rs` / `tunnels.rs` / `pty.rs` / `support.rs`），`tunnels` 通过 `TunnelSinks` 回调注入事件与 spawn，不再依赖 Tauri；`src-tauri` 的 `lib.rs` 只保留参数适配、`Channel<PtyEvent>` 转发和 service state 管理。
 3. **AI chat loop 在 src-tauri**。`ai_commands.rs` 里的 function loop 调用 `yaet_surfaces::tools::dispatch`，这本身没问题（走 run_tool），但它是 adapter 逻辑寄生在 Tauri 层，不能像 v1 那样被 CLI/headless 复用；`yaet-ai` 也只剩 provider HTTP 客户端。计划里 `yaet-ai` 是“provider、chat、工具白名单、用量统计”。
 4. **RDP/VNC = v1 方案**，不是 D6。`src-tauri/rdp.rs` 是 RDCleanPath 代理 + 前端 ironrdp-wasm；`vnc.rs` 是 WS 代理 + noVNC。如果 M6 决定走 D6 退路，要补一个文档记录例外（目前没有），否则就还没实现 D6。
 5. **没有边界守卫测试**。v1 用 `boundary.spec.js` 禁止 adapter 引 audit、runtime 引 electron。v2 靠 crate 依赖天然隔离了大半，但 `yaet-tools` 不该依赖 `yaet-policy` 这条目前是满足的；可以加一个测试检查 `src-tauri` 不是唯一生命周期入口，或者至少加一个“命令层必须经 run_human”的检查清单/测试。
