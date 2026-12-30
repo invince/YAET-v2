@@ -661,13 +661,13 @@ function compatSend(channel: string, data?: unknown): void {
       break;
     }
     case 'session.disconnect.rd.vnc': {
-      const id = String(payload?.id ?? payload ?? '');
+      const id = String(payload?.['id'] ?? payload ?? '');
       if (!id) return;
       void invoke('vnc_close', { id }).catch(() => undefined);
       break;
     }
     case 'session.disconnect.rd.rdp': {
-      const id = String(payload?.id ?? payload ?? '');
+      const id = String(payload?.['id'] ?? payload ?? '');
       if (!id) return;
       void invoke('rdp_close', { id }).catch(() => undefined);
       break;
