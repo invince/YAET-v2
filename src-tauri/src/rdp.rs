@@ -185,7 +185,14 @@ async fn handle_rdp_ws(mut ws: TcpStream, allowed_host:String, allowed_port:u16)
         return Err(format!("destination mismatch: {}:{} != {}:{}", dest_host, dest_port, allowed_host, allowed_port));
     }
     // TCP connect and X224 exchange
-    let mut tcp = TcpStream::connect((allowed_host.as_str(), allowed_port)).await.map_err(|e| format!("RDP TCP connect to {}:{} failed: {e}", allowed_host, allowed_port))?;
+    let mut tcp = match TcpStream::connect((allowed_host.as_str(), allowed_port)).await {
+        Ok(v) => v,
+        Err(e) => {
+            let msg = format!("RDP TCP connect to {}:{} failed: {e}", allowed_host, allowed_port);
+            let _ = ws.write_all(&encode_ws_binary(&build_error(1, 502))).await;
+            return Err(msg);
+        }
+    };
     tcp.write_all(&req.x224).await.map_err(|e| e.to_string())?;
     let mut x224_response = vec![0u8; 4096];
     let n = tokio::time::timeout(std::time::Duration::from_secs(15), tcp.read(&mut x224_response)).await.map_err(|_| format!("RDP connection to {}:{} timed out", allowed_host, allowed_port))?.map_err(|e| e.to_string())?;
