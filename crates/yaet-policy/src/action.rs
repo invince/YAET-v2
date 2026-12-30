@@ -221,6 +221,7 @@ pub const TOOL_VERBS: &[(&str, Verb)] = &[
     ("samba_create_folder", Verb::FilesMkdir),
     ("samba_download_file", Verb::FilesDownload),
     ("samba_search_files", Verb::FilesSearch),
+    ("winrm_execute", Verb::Exec),
 ];
 
 pub fn entry_verb(tool: &str) -> Option<Verb> {

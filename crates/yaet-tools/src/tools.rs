@@ -50,6 +50,7 @@ pub enum ToolKind {
     SambaCreateFolder,
     SambaDownloadFile,
     SambaSearchFiles,
+    WinrmExecute,
 }
 
 #[derive(Debug, Clone)]
@@ -521,6 +522,7 @@ pub fn shared_tool_definitions() -> Vec<Tool> {
         Tool { name: "samba_create_folder", description: "Create a folder on a Samba/SMB share.", input_schema: object_schema(json!({ "path": { "type": "string" }, "name": { "type": "string" } }), &["path", "name"], None), kind: ToolKind::SambaCreateFolder },
         Tool { name: "samba_download_file", description: "Download a file from a Samba/SMB share (base64).", input_schema: object_schema(json!({ "path": { "type": "string" } }), &["path"], None), kind: ToolKind::SambaDownloadFile },
         Tool { name: "samba_search_files", description: "Search files in a Samba/SMB share (wildcard * supported).", input_schema: object_schema(json!({ "path": { "type": "string", "default": "" }, "searchString": { "type": "string" }, "caseSensitive": { "type": "boolean", "default": false }, "showHiddenItems": { "type": "boolean", "default": false } }), &["path", "searchString"], None), kind: ToolKind::SambaSearchFiles },
+        Tool { name: "winrm_execute", description: "Execute a PowerShell command on a remote Windows host via WinRM (WSMan). Uses profileId/profileName only.", input_schema: exec_schema("PowerShell command to execute on the remote Windows host"), kind: ToolKind::WinrmExecute },
     ]
 }
 
@@ -589,6 +591,10 @@ async fn dispatch(kind: ToolKind, ctx: &ToolContext, args: Value) -> Result<Valu
         ToolKind::SambaCreateFolder => crate::samba::samba_create_folder(ctx, &args).await,
         ToolKind::SambaDownloadFile => crate::samba::samba_download_file(ctx, &args).await,
         ToolKind::SambaSearchFiles => crate::samba::samba_search_files(ctx, &args).await,
+        ToolKind::WinrmExecute => {
+            assert_profile_connection_args(&args)?;
+            crate::winrm::winrm_execute(ctx, &args).await
+        }
     }
 }
 

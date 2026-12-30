@@ -1280,6 +1280,15 @@ fn resolve_winrm_profile(profile: &Profile, ctx: &ToolContext) -> Result<Resolve
     Ok(ResolvedWinrmConfig { profile_id: profile.id.clone(), profile_name: profile.name.clone(), host, port, username, password, use_https })
 }
 
+pub fn resolve_agent_winrm_profile_config(args: &Value, ctx: &ToolContext) -> Result<ResolvedWinrmConfig, ToolError> {
+    assert_profile_connection_args(args)?;
+    let profile_id = args.get("profileId").and_then(Value::as_str).unwrap_or("");
+    let profile_name = args.get("profileName").and_then(Value::as_str).unwrap_or("");
+    if profile_id.is_empty() && profile_name.is_empty() { return Err(ToolError::new("PROFILE_REQUIRED", "Provide profileId or profileName.")); }
+    let reference = if !profile_id.is_empty() { profile_id } else { profile_name };
+    resolve_winrm_profile_by_ref(reference, ctx)
+}
+
 fn resolve_profile_jumper(
     profile: &Profile,
     profiles: &[Profile],
