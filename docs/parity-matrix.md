@@ -1,0 +1,119 @@
+# YAET v1 → v2 Parity Matrix
+
+Status: 2026-12-30, against `main@30b87ce` (M4 in progress; work committed but M4 exit
+criteria not fully met). Companion to `docs/tauri-v2-rewrite-plan.md`.
+
+## Legend
+
+| Status | Meaning |
+|---|---|
+| ✅ | Implemented and tested (Rust unit/integration test or smoke evidence in this repo) |
+| 🟡 | Implemented, only manually smoke-tested or partially wired |
+| 🟠 | Partial: crate/API exists but a piece is missing or hardcoded stub |
+| ⛔ | Not implemented (v1 capability missing in v2) |
+| 🔁 | Intentionally changed (v1 behavior deliberately replaced; documented) |
+
+Columns: **Runtime** = Rust crates; **UI** = Angular front + Tauri commands; **MCP/CLI** = headless
+surface (21 shared tools, `yaet-surfaces` CLI); **Test** = automated coverage in v2.
+
+## 1. Core / config / secrets
+
+| v1 capability | Runtime | UI | MCP/CLI | Test | Status |
+|---|---|---|---|---|---|
+| Profiles/config store, atomic write + `.bak` rotation | `yaet-core/store.rs` | `config_get/save` | `yaet profiles` | `core/tests/store.rs` | ✅ |
+| Secrets / master key, OS keyring (prod identity reused from v1) | `yaet-keyring` | `masterkey_*` | `yaet masterkey` | `keyring/tests/*` | ✅ |
+| Cipher: v0/v1 CryptoJS compat + v2 PBKDF2/AES-GCM envelope | `yaet-cipher` | `crypto_encrypt/decrypt` | — | `cipher/tests/golden.rs`, `scripts/verify-cipher-fixtures.cjs` | 🔁 new v2 envelope, v1 reads still work |
+| v1 → v2 data import (config, known_hosts, encrypted profiles) | `yaet-core/v1_import.rs` | — | `yaet-import-v1` | `core/tests/v1_import*.rs` | 🟡 CLI only; no GUI migration wizard |
+| Known hosts (parse/verify/fingerprint/randomart/import) | `yaet-core/known_hosts.rs` | settings tab, `known_hosts_*` | `yaet known-hosts`, `yaet_known_hosts` tool | `core/tests/known_hosts.rs` | ✅ |
+| SSH config import/export | `yaet-surfaces/ssh_config.rs` | `profiles_list_ssh` | — | `surfaces/tests/ssh_config_tests.rs` (8) | ✅ |
+| Proxies (HTTP/SOCKS4/SOCKS5) for profiles | `yaet-connectors/ssh.rs` `connect_proxy_stream` | profile `proxyId` | via profile | `ssh_integration::http_and_socks5_proxies_carry_ssh` | ✅ |
+
+## 2. Execution safety
+
+| v1 capability | Runtime | UI | MCP/CLI | Test | Status |
+|---|---|---|---|---|---|
+| Policy engine (verbs, command rules, matcher, deny rules) | `yaet-policy/*` (all action verbs incl. v1 connectors) | rules consumed by exec | all MCP/ACP/CLI calls | `policy/tests/policy_tests.rs` | ✅ |
+| Grants / persisted decisions | `yaet-policy/grants.rs` | — | — | `policy_tests.rs` | ✅ |
+| Approval queue + rules | `yaet-policy/approval_queue.rs`, `approval_rules.rs` | tunnel public-bind approval dialog | — | `approval_queue_tests.rs`, tunnels unit test | 🟠 wired for tunnels only; **AI tool loop and MCP/ACP approval bridge (`ai.command-pending` / `policy.approval-pending`) not wired → ask fails closed** |
+| Audit log (`ingress → decision → result`, redaction, retention) | `yaet-audit`, `yaet-exec/audit.rs` | all GUI writes | `yaet-surfaces` audited CLI | `audit/tests/audit_tests.rs` | ✅ |
+| Execution lifecycle (agent / human / toolRunner, single pipeline) | `yaet-exec/*` | — | shared by MCP/ACP/CLI/GUI | `exec/tests/exec_tests.rs` | ✅ |
+
+## 3. Terminals / connectors
+
+| v1 capability | Runtime | UI | MCP/CLI | Test | Status |
+|---|---|---|---|---|---|
+| Local PTY shell | `yaet-connectors/local.rs` | `pty_*` commands | `local_execute` | `connectors/tests/local.rs` | ✅ |
+| Local exec (timeout, kill on timeout, disk capture) | `yaet-tools/local.rs` | — | `local_execute` | `connectors/tests/local.rs`, `tools/tests` | ✅ |
+| SSH terminal (key/password, host-key verify, trustOnce, jumper/bastion, initPath/initCmd) | `yaet-connectors/ssh.rs` | `ssh_pty_open/pty_*` | `ssh_execute` | `ssh_integration` (10), real profile smoke | ✅ |
+| SSH exec / sudo (agent tools) | `yaet-tools/remote.rs` | — | `ssh_execute`, `ssh_sudo_execute` | `remote_integration` | ✅ |
+| SSH metrics (CPU/mem/disk) | src-tauri `ssh_metrics` | `session.metrics.ssh` | — | manual | 🟡 |
+| SFTP (list/stat/read/write/rename/mkdir/chmod/remove/copy/delete) | `yaet-connectors/ssh.rs` `SftpClient` | `file_explorer_*` | `scp_*` tools (9) | `ssh_integration::exec_pty_and_sftp_round_trip` etc. | ✅ |
+| SCP / SFTP file explorer UI (upload/download/zip) | `src-tauri/file_explorer.rs` | `FileSystemApiService` ssh branch | — | unit `stored_zip_contains_readable_entries`, manual | 🟡 manual UI smoke |
+| Port forwarding: local `-L`, remote `-R` (public-bind approval), dynamic SOCKS5 `-D`, tunnel manager + reconnect supervisor | `ssh.rs forward_local/forward_remote/start_socks5`, `src-tauri/tunnels.rs` | tunnel manager, `tunnel-approval` | — | `ssh_integration` (banner/bytes/remote reachability), tunnels unit | ✅ |
+| Connection pool / reuse / retry | `yaet-connectors/pool.rs` | — | agent tools | `pool_reuses_connections_and_executes` | ✅ |
+| Session recording (asciinema v2) + replay | `yaet-session` | `session_record_*` | `yaet replay` | `session/tests/*.rs` | ✅ |
+| Detached jobs (`exec_detach` / `exec_kill` / `exec_read(pid)`) | stub in `yaet-tools` | — | stub | — | ⛔ returns `NOT_IMPLEMENTED` |
+| Session attach/list/send/read/close (`session_*`) | stub in `yaet-tools` | — | stub | — | ⛔ returns `CONNECTOR_UNAVAILABLE` (`session_list` returns empty list) |
+| Telnet terminal | — | v1 UI copied | — | — | ⛔ (policy verb exists in `yaet-policy/action.rs`) |
+| Serial terminal | — | v1 UI copied | — | — | ⛔ (policy verb exists) |
+| WinRM terminal | — | v1 UI copied | — | — | ⛔ (no crate, no policy verb) |
+| FTP file explorer | — | v1 UI copied | — | — | ⛔ (policy verb exists) |
+| SMB/Samba file explorer | — | v1 UI copied | — | — | ⛔ (policy verb exists) |
+| VNC remote desktop | — | v1 UI copied | — | — | ⛔ (policy verb exists) |
+| RDP remote desktop | — | v1 UI copied | — | — | ⛔ |
+| Plugin-provided connectors/desktops (WebDAV/S3/SPICE examples) | — | plugin UI code present | — | — | ⛔ plugin runtime missing |
+
+## 4. Protocol surfaces (headless)
+
+| v1 capability | Runtime | UI | MCP/CLI | Test | Status |
+|---|---|---|---|---|---|
+| MCP stdio server: `initialize/ping/tools/list/tools/call`, resources, prompts | `yaet-surfaces/mcp.rs` | — | 21 tools, same names + same result envelope as v1 | `surfaces/tests/mcp_tests.rs` (11) + stdio smoke | ✅ contract parity; `exec_detach`/`exec_kill`/`exec_read(pid)`/`session_*` bodies still stubs |
+| ACP server: `initialize`, `session/new`, `session/prompt`, `session/close`, `tools/*`, model select | `yaet-surfaces/acp.rs` | — | — | `surfaces/tests/acp_tests.rs` (5) + smoke | ✅ |
+| CLI: `mcp | acp | doctor | masterkey | known-hosts | profiles | replay | cloud` | `yaet-surfaces/cli.rs` | — | — | smoke | 🟡 `cloud` only `status` (reads `cloud.json`); no exec/backup subcommands |
+| Single `yaet` binary for GUI + CLI + MCP + ACP | — | — | separate `yaet-surfaces` binary | — | ⛔ Tauri `yaet` still only calls `yaet_lib::run()`; entry unification pending |
+| Agent tool contract: profileId/profileName only, no host/user/password/key | `yaet-tools` | — | 21 tools | `tools_tests.rs` schema-credentials | ✅ |
+
+> **🔁 Parameter change:** `scp_rename` takes `source` + (`target` | `newName`)
+> (v1 docs used `oldPath`/`newPath`) → `PATH_REQUIRED` on old names. Either align
+> or document.
+
+## 5. AI
+
+| v1 capability | Runtime | UI | MCP/CLI | Test | Status |
+|---|---|---|---|---|---|
+| OpenAI-compatible provider client (models, chat, SSE streaming, `stream_options` retry, buffered fallback, cancel token, timeouts) | `yaet-ai/lib.rs` | `ai.fetch-models` | — | `ai/tests/unit.rs` (8, mock HTTP) | ✅ |
+| AI chat streaming + context file (`ai.send-chat-stream`, `ai.read-context-file`) | `yaet-ai` | AI chat panel (v1 UI) | — | — | 🟡 no e2e |
+| Agent mode function-call loop through shared runtime/policy | `yaet-exec` + `ai_commands.rs` (`ai.send-with-tools`) | `ai.tool-progress` | dispatch via `yaet-tools` | unit only | 🟠 works, but approval bridge missing → `ask` denied; `chatSessionId`/`crossSessionAccess`/`useContext`/`activeTabId` accepted but unused |
+| Built-in AI tool set | 21 shared tools | — | — | — | 🟠 v1 AI chat exposed 36 tools incl. profile/file/session helpers; v2 AI only sees the 21 shared tools |
+| Persistent chat history / multiple sessions | — | v1 UI copied | — | — | 🟡 untested in v2 |
+| ACP-in-app (`acp.send`, `acp.fetch-models`, `acp.close`) | `yaet-surfaces` | AI chat ACP mode | — | — | 🟡 |
+
+## 6. System / ops / polish
+
+| v1 capability | Runtime | UI | MCP/CLI | Test | Status |
+|---|---|---|---|---|---|
+| Cloud sync via git repo | — | v1 settings UI copied | `yaet cloud status` only | — | ⛔ |
+| Config backup archive export/import | — | v1 UI copied | — | — | ⛔ |
+| Plugin system (manifest hash, iframe RPC, host isolation, lazy/idle reap, 10 bundled plugins) | — | plugin UI code copied, no backend | — | — | ⛔ (no Rust plugin runtime) |
+| Tray / app menu / global shortcuts / notifications | — | — | — | — | ⛔ |
+| Auto-update | — | — | — | — | ⛔ |
+| Packaging & release (AppImage/deb/NSIS/dmg, signing, CI release) | — | — | — | — | ⛔ no release build yet (`target/release` empty) |
+| v1 → v2 migration wizard | `v1_import` CLI | — | `yaet-import-v1` | fixture tests | 🟠 CLI done, GUI wizard pending |
+| Tabs, split-screen, in-terminal search, command palette, themes, profile groups/tags/tree view | — | Angular front ported from v1 | — | front specs (551 pass) | 🟡 ported; not re-verified end-to-end in Tauri |
+| Custom commands / connections | profile model preserves unknown fields | v1 UI copied | — | — | 🟡 untested |
+
+## 7. Test / verification summary
+
+- Rust unit+integration (workspace, excluding `yaet-integration-tests`): **152 passed, 0 failed**.
+- Integration crate (Docker sshd): `ssh_integration` 10 passed, `remote_integration`; run with `--test-threads=1`.
+- Frontend (Angular/Vitest-Karma specs): **551 passed**.
+- Cipher cross-language golden fixtures verified from JS and Rust.
+- Missing: tauri-driver e2e, per-plugin security-semantics regression tests translated from v1 `*.spec.js`, performance benchmark suite.
+
+## 8. Priority rollout implied by this matrix
+
+1. **Finish M4**: unify entry (`yaet mcp|acp`), wire the approval bridge (`policy.approval-pending` + resolution channels), fix `scp_rename` args.
+2. **Close P0/P1 stubs** (`session_*`, `exec_detach/kill`, `exec_read(pid)`) — blocks replacing v1 for Hermes/agent use.
+3. **M5 connector parity**: telnet, serial, FTP, SMB, WinRM; then VNC/RDP (M6).
+4. **Runtime survival features**: cloud sync, backup archive, plugin runtime, tray/notifications, auto-update, packaging (M7).
+5. **Security parity tests** from v1 `*.spec.js` (policy bypass, unhandled connector errors, session registry) + benchmark suite (M6/M8).
