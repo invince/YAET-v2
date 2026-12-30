@@ -341,7 +341,7 @@ impl Default for SshProxyConfig {
 
 use base64::Engine;
 
-async fn connect_proxy_stream(
+pub(crate) async fn connect_proxy_stream(
     proxy: &SshProxyConfig,
     target_host: &str,
     target_port: u32,

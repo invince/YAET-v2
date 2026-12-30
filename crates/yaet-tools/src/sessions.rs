@@ -14,10 +14,14 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use serde_json::{json, Map, Value};
 use yaet_connectors::{
     LocalPty, PtyOptions, SshClient, SshConfig, SshPty, SshPtyEvent, SshPtyOptions,
+    TelnetConfig, TelnetEvent, TelnetPty,
 };
 use yaet_core::KnownHosts;
 
-use crate::context::{resolve_agent_profile_config, ToolContext};
+use crate::context::{
+    find_profile_by_ref, resolve_agent_profile_config, resolve_agent_telnet_profile_config,
+    ToolContext,
+};
 use crate::error::ToolError;
 
 const DEFAULT_ROWS: u32 = 24;
@@ -169,6 +173,7 @@ struct SessionMeta {
 enum SessionBackend {
     Local { pty: Arc<Mutex<LocalPty>> },
     Ssh { pty: SshPty },
+    Telnet { pty: TelnetPty },
 }
 
 struct SessionEntry {
@@ -190,6 +195,7 @@ impl SessionEntry {
                 }
             }
             SessionBackend::Ssh { pty } => Ok(pty.write(data.to_vec())),
+            SessionBackend::Telnet { pty } => Ok(pty.write(data.to_vec())),
         }
     }
 
@@ -201,6 +207,7 @@ impl SessionEntry {
                 }
             }
             SessionBackend::Ssh { pty } => pty.close(),
+            SessionBackend::Telnet { pty } => pty.close(),
         }
     }
 }
@@ -625,27 +632,76 @@ impl SessionRegistry {
             Some(t) if !t.is_empty() => Some(t.to_ascii_lowercase()),
             _ => None,
         };
-        let target = match explicit_target.as_deref() {
-            Some("ssh") => "ssh",
-            Some("local") => "local",
+        let has_profile = args
+            .get("profileId")
+            .and_then(Value::as_str)
+            .is_some_and(|s| !s.is_empty())
+            || args
+                .get("profileName")
+                .and_then(Value::as_str)
+                .is_some_and(|s| !s.is_empty());
+        let (target, backend) = match explicit_target.as_deref() {
+            Some("ssh") => ("ssh", "ssh"),
+            Some("local") => ("local", "local"),
+            Some("telnet") => ("telnet", "telnet"),
+            Some("profile") => {
+                if !has_profile {
+                    return Ok(fail_session(
+                        "PROFILE_ID_REQUIRED",
+                        "Missing profileId for target \"profile\"",
+                        Some("Call yaet_profiles first."),
+                        &[],
+                    ));
+                }
+                let profiles = match ctx.load_profiles() {
+                    Ok(profiles) => profiles,
+                    Err(err) => {
+                        return Ok(classify_session_error(&err.code, err.message, &[]))
+                    }
+                };
+                let reference = args
+                    .get("profileId")
+                    .and_then(Value::as_str)
+                    .filter(|s| !s.is_empty())
+                    .or_else(|| {
+                        args.get("profileName")
+                            .and_then(Value::as_str)
+                            .filter(|s| !s.is_empty())
+                    })
+                    .unwrap_or("");
+                let profile = match find_profile_by_ref(reference, &profiles, false) {
+                    Ok(profile) => profile,
+                    Err(err) => return Ok(classify_session_error(&err.code, err.message, &[])),
+                };
+                match profile.profile_type.as_str() {
+                    "TELNET_TERMINAL" => ("profile", "telnet"),
+                    "SSH_TERMINAL" => ("profile", "ssh"),
+                    other => {
+                        return Ok(fail_session(
+                            "TARGET_UNSUPPORTED",
+                            format!(
+                                "target \"profile\" is not supported for profile type '{other}'"
+                            ),
+                            Some("Use an SSH or Telnet profile, or target \"ssh\"/\"local\"."),
+                            &[],
+                        ))
+                    }
+                }
+            }
             Some(other) => {
                 return Ok(fail_session(
                     "TARGET_INVALID",
                     format!("Unsupported target: {other}"),
-                    Some("Use target \"ssh\" or \"local\"."),
+                    Some("Use target \"ssh\", \"local\", \"telnet\", or \"profile\"."),
                     &[],
                 ))
             }
             None => {
-                let has_profile = args
-                    .get("profileId")
-                    .and_then(Value::as_str)
-                    .is_some_and(|s| !s.is_empty())
-                    || args
-                        .get("profileName")
-                        .and_then(Value::as_str)
-                        .is_some_and(|s| !s.is_empty());
-                if has_profile { "ssh" } else { "local" }
+                if has_profile {
+                    ("ssh", "ssh")
+                } else {
+                    ("local", "local")
+                }
             }
         };
 
@@ -674,7 +730,7 @@ impl SessionRegistry {
         let shared = Arc::new(Mutex::new(SessionState::new(self.max_buffer_bytes)));
         let max_output_bytes = ctx.effective_max_output_bytes();
 
-        let entry: Arc<SessionEntry> = match target {
+        let entry: Arc<SessionEntry> = match backend {
             "local" => {
                 let cwd = match args.get("cwd").and_then(Value::as_str).filter(|s| !s.is_empty()) {
                     Some(raw) => {
@@ -918,6 +974,117 @@ impl SessionRegistry {
                     backend: SessionBackend::Ssh { pty },
                 })
             }
+            "telnet" => {
+                let resolved = match resolve_agent_telnet_profile_config(args, ctx) {
+                    Ok(config) => config,
+                    Err(err) => {
+                        let code = err.code.clone();
+                        return Ok(classify_session_error(
+                            &code,
+                            err.message,
+                            &[("sessionId", json!(session_id)), ("target", json!(target))],
+                        ));
+                    }
+                };
+                let meta = SessionMeta {
+                    profile_id: Some(resolved.profile_id.clone()),
+                    profile_name: Some(resolved.profile_name.clone()),
+                    host: Some(resolved.host.clone()),
+                    port: Some(resolved.port),
+                    username: resolved.username.clone(),
+                };
+                let config = TelnetConfig {
+                    host: resolved.host,
+                    port: resolved.port,
+                    username: resolved.username,
+                    password: resolved.password,
+                    proxy: resolved.proxy,
+                    cols: cols as u16,
+                    rows: rows as u16,
+                };
+                let (ready_tx, ready_rx) =
+                    tokio::sync::oneshot::channel::<Result<TelnetPty, yaet_connectors::TelnetError>>();
+                let thread_shared = Arc::clone(&shared);
+                std::thread::spawn(move || {
+                    let rt = match tokio::runtime::Builder::new_current_thread()
+                        .enable_all()
+                        .build()
+                    {
+                        Ok(rt) => rt,
+                        Err(err) => {
+                            let _ = ready_tx.send(Err(yaet_connectors::TelnetError::new(
+                                "SESSION_ATTACH_FAILED",
+                                err.to_string(),
+                            )));
+                            return;
+                        }
+                    };
+                    rt.block_on(async move {
+                        let (ev_tx, mut ev_rx) =
+                            tokio::sync::mpsc::unbounded_channel::<TelnetEvent>();
+                        let pty = match TelnetPty::connect(config, ev_tx).await {
+                            Ok(pty) => pty,
+                            Err(err) => {
+                                let _ = ready_tx.send(Err(err));
+                                return;
+                            }
+                        };
+                        if ready_tx.send(Ok(pty)).is_err() {
+                            return;
+                        }
+                        while let Some(event) = ev_rx.recv().await {
+                            match event {
+                                TelnetEvent::Data(data) => {
+                                    append_output(&thread_shared, data);
+                                }
+                                TelnetEvent::Disconnect { error, .. } => {
+                                    let mut st = lock_state(&thread_shared);
+                                    if let Some(error) = error {
+                                        st.last_error = Some(error);
+                                    }
+                                    st.closed = true;
+                                    if st.ended_at.is_none() {
+                                        st.ended_at = Some(now_ms());
+                                    }
+                                    break;
+                                }
+                            }
+                        }
+                        let mut st = lock_state(&thread_shared);
+                        if !st.closed {
+                            st.closed = true;
+                        }
+                        if st.ended_at.is_none() {
+                            st.ended_at = Some(now_ms());
+                        }
+                    });
+                });
+                let pty = match ready_rx.await {
+                    Ok(Ok(pty)) => pty,
+                    Ok(Err(err)) => {
+                        return Ok(classify_session_error(
+                            &err.code,
+                            err.message,
+                            &[("sessionId", json!(session_id)), ("target", json!(target))],
+                        ))
+                    }
+                    Err(_) => {
+                        return Ok(fail_session(
+                            "SESSION_ATTACH_FAILED",
+                            "Telnet session thread terminated during startup",
+                            hint_for_code("SESSION_ATTACH_FAILED"),
+                            &[("sessionId", json!(session_id)), ("target", json!(target))],
+                        ))
+                    }
+                };
+                Arc::new(SessionEntry {
+                    id: session_id.clone(),
+                    target: target.to_string(),
+                    meta,
+                    shared: Arc::clone(&shared),
+                    backend: SessionBackend::Telnet { pty },
+                })
+            }
             _ => unreachable!(),
         };
 
@@ -926,7 +1093,7 @@ impl SessionRegistry {
             sessions.insert(session_id.clone(), Arc::clone(&entry));
         }
 
-        if target == "local" {
+        if backend == "local" {
             if let Some(init_cmd) = args
                 .get("initCmd")
                 .and_then(Value::as_str)

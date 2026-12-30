@@ -18,7 +18,9 @@
       "session.close.terminal.telnet"
     ],
     "invoke": [],
-    "on": []
+    "on": [
+      "session.disconnect.terminal.telnet"
+    ]
   },
   "backend": "./backend/index.js",
   "frontend": {

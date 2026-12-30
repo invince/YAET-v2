@@ -40,9 +40,9 @@ use crate::ai_commands::{ai_fetch_models, ai_send_chat, ai_send_chat_stream, ai_
 use serde::Serialize;
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Emitter, Manager, State};
-use yaet_connectors::{LocalPty, PtyOptions, SshClient, SshConfig, SshConnection, SshError, SshPty, SshPtyEvent, SshPtyOptions, TrustedHostKey};
+use yaet_connectors::{LocalPty, PtyOptions, SshClient, SshConfig, SshConnection, SshError, SshPty, SshPtyEvent, SshPtyOptions, TelnetConfig, TelnetEvent, TelnetPty, TrustedHostKey};
 use yaet_keyring::resolve_master_key;
-use yaet_tools::{resolve_ssh_profile_by_ref, ToolContext};
+use yaet_tools::{resolve_ssh_profile_by_ref, resolve_telnet_profile_by_ref, ToolContext};
 use yaet_core::{KnownHosts, YaetEnv};
 use yaet_session::SessionRecorderRegistry;
 use serde_json::{json, Value};
@@ -66,6 +66,7 @@ struct MetricsCpuState {
 enum PtyKind {
     Local(Mutex<LocalPty>),
     Ssh(SshPty),
+    Telnet(TelnetPty),
 }
 
 struct RecorderState {
@@ -667,6 +668,9 @@ fn pty_write(
         PtyKind::Ssh(pty) => {
             if pty.write(data.into_bytes()) { Ok(()) } else { Err("ssh pty write failed".into()) }
         }
+        PtyKind::Telnet(pty) => {
+            if pty.write(data.into_bytes()) { Ok(()) } else { Err("telnet pty write failed".into()) }
+        }
     }
 }
 
@@ -689,6 +693,8 @@ fn pty_resize(
         PtyKind::Ssh(pty) => {
             if pty.resize(cols as u32, rows as u32) { Ok(()) } else { Err("ssh pty resize failed".into()) }
         }
+        // Telnet has no PTY resize; v1 treated resize as a no-op.
+        PtyKind::Telnet(_) => Ok(()),
     }
 }
 
@@ -710,6 +716,7 @@ fn pty_close(
                     if let Ok(mut pty) = pty.lock() { pty.kill(); }
                 }
                 PtyKind::Ssh(pty) => pty.close(),
+                PtyKind::Telnet(pty) => pty.close(),
             }
             if let Some(connection) = entry.connection {
                 tauri::async_runtime::spawn(async move { connection.close().await; });
@@ -856,6 +863,112 @@ async fn ssh_pty_open(
     Ok(())
 }
 
+
+#[tauri::command]
+async fn telnet_pty_open(
+    id: String,
+    profile_id: Option<String>,
+    profile_name: Option<String>,
+    cols: u16,
+    rows: u16,
+    on_event: Channel<PtyEvent>,
+    state: State<'_, PtyState>,
+    recorder: State<'_, RecorderState>,
+    app: AppHandle,
+) -> Result<(), SshCommandError> {
+    if state
+        .sessions
+        .lock()
+        .map_err(|_| SshCommandError::plain("INTERNAL", "pty state poisoned"))?
+        .contains_key(&id)
+    {
+        return Err(SshCommandError::plain(
+            "PTY_ALREADY_OPEN",
+            format!("pty session '{id}' already exists"),
+        ));
+    }
+    let env = YaetEnv::detect();
+    let keyring = yaet_keyring::Keyring::new(yaet_core::app_config_path(), env);
+    let master = resolve_master_key(None, Some(&keyring)).ok().map(|r| r.key);
+    let mut ctx = ToolContext::new(yaet_core::app_config_path(), env);
+    if let Some(key) = master.filter(|k| !k.is_empty()) {
+        ctx = ctx.with_master_key(key);
+    }
+    let reference = profile_id
+        .clone()
+        .filter(|s| !s.is_empty())
+        .or(profile_name.clone().filter(|s| !s.is_empty()))
+        .ok_or_else(|| {
+            SshCommandError::plain("PROFILE_REQUIRED", "provide profileId or profileName")
+        })?;
+    let config = resolve_telnet_profile_by_ref(&reference, &ctx)
+        .map_err(|e| SshCommandError::plain(e.code, e.message))?;
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<TelnetEvent>();
+    let pty = TelnetPty::connect(
+        TelnetConfig {
+            host: config.host,
+            port: config.port,
+            username: config.username,
+            password: config.password,
+            proxy: config.proxy,
+            cols: cols.max(1),
+            rows: rows.max(1),
+        },
+        tx,
+    )
+    .await
+    .map_err(|e| SshCommandError::plain(e.code, e.message))?;
+    state
+        .sessions
+        .lock()
+        .map_err(|_| SshCommandError::plain("INTERNAL", "pty state poisoned"))?
+        .insert(
+            id.clone(),
+            PtyEntry {
+                kind: PtyKind::Telnet(pty),
+                connection: None,
+                metrics: Mutex::new(MetricsCpuState::default()),
+            },
+        );
+    let event_channel = on_event.clone();
+    let exit_channel = on_event;
+    let thread_id = id.clone();
+    let recorder_registry = Arc::clone(&recorder.registry);
+    tauri::async_runtime::spawn(async move {
+        let mut had_error = false;
+        while let Some(event) = rx.recv().await {
+            match event {
+                TelnetEvent::Data(data) => {
+                    let text = String::from_utf8_lossy(&data);
+                    recorder_registry.output(&thread_id, &text);
+                    let data = base64::engine::general_purpose::STANDARD.encode(&data);
+                    if event_channel.send(PtyEvent::Data { data }).is_err() {
+                        break;
+                    }
+                }
+                TelnetEvent::Disconnect { code, error } => {
+                    if let Some(message) = error {
+                        had_error = true;
+                        let _ = event_channel.send(PtyEvent::Error { message });
+                    } else if code == "TELNET_CONNECTION_ERROR" {
+                        had_error = true;
+                    }
+                    break;
+                }
+            }
+        }
+        recorder_registry.stop(&thread_id);
+        let _ = exit_channel.send(PtyEvent::Exit {
+            code: if had_error { Some(1) } else { Some(0) },
+        });
+        if let Some(state) = app.try_state::<PtyState>() {
+            if let Ok(mut sessions) = state.sessions.lock() {
+                sessions.remove(&thread_id);
+            }
+        }
+    });
+    Ok(())
+}
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -1342,6 +1455,7 @@ pub fn run() {
             profiles_list_ssh,
             pty_open,
             ssh_pty_open,
+            telnet_pty_open,
             pty_write,
             pty_resize,
             pty_close,

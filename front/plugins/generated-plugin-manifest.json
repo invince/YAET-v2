@@ -229,7 +229,9 @@
           "session.close.terminal.telnet"
         ],
         "invoke": [],
-        "on": []
+        "on": [
+          "session.disconnect.terminal.telnet"
+        ]
       },
       "supportedAuthTypes": [
         "N/A",
@@ -329,6 +331,7 @@
     "on": [
       "session.disconnect.terminal.serial",
       "session.disconnect.terminal.ssh",
+      "session.disconnect.terminal.telnet",
       "ssh.hostkey.prompt",
       "session.connect.rd.vnc",
       "session.disconnect.rd.vnc"

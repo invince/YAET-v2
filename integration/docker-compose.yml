@@ -1,8 +1,8 @@
-# Integration harness for YAET v2: real OpenSSH in a container, driven by the
-# Rust integration tests in `integration/tests/`.
+# Integration harness for YAET v2: real OpenSSH + busybox telnetd in containers,
+# driven by the Rust integration tests in `integration/tests/`.
 #
-#   npm run test:integration:docker   # build + wait sshd, run tests in a Rust container
-#   npm run test:integration:host     # same sshd published on 127.0.0.1:2223, tests on host
+#   npm run test:integration:docker   # build + wait servers, run tests in a Rust container
+#   npm run test:integration:host     # sshd on 127.0.0.1:2223 / telnetd on 2323, tests on host
 #   npm run test:integration:down     # tear containers + volumes down
 #
 # Never part of the fast unit suite: it needs Docker and minutes, not seconds.
@@ -26,6 +26,19 @@ services:
       retries: 30
       start_period: 3s
 
+  telnetd:
+    build:
+      context: ./docker
+      dockerfile: telnetd.Dockerfile
+    image: yaet-v2-integration-telnetd:alpine3.20
+    hostname: telnetd
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 23"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+      start_period: 3s
+
   test:
     build:
       context: ..
@@ -34,6 +47,8 @@ services:
     working_dir: /src
     depends_on:
       sshd:
+        condition: service_healthy
+      telnetd:
         condition: service_healthy
     volumes:
       - ..:/src:ro
@@ -53,12 +68,17 @@ services:
       - YAET_IT_AUTHKEYS_DIR=/authkeys
       - YAET_IT_SSH_JUMPER_TARGET_HOST=sshd
       - YAET_IT_SSH_JUMPER_TARGET_PORT=22
+      - YAET_IT_TELNET_HOST=telnetd
+      - YAET_IT_TELNET_PORT=23
+      - YAET_IT_TELNET_USER=tester
+      - YAET_IT_TELNET_PASSWORD=tester
     command:
       - sh
       - -c
       - |
         cargo test --locked -p yaet-integration-tests --test ssh_integration -- --test-threads=1 &&
-        cargo test --locked -p yaet-integration-tests --test remote_integration -- --test-threads=1
+        cargo test --locked -p yaet-integration-tests --test remote_integration -- --test-threads=1 &&
+        cargo test --locked -p yaet-integration-tests --test telnet_integration -- --test-threads=1
 
 volumes:
   ssh-keys:

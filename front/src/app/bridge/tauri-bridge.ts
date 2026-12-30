@@ -66,6 +66,11 @@ export interface SshPtyOpenRequest extends PtyOpenRequest {
   trustOnce?: SshTrustOnce | null;
 }
 
+export interface TelnetPtyOpenRequest extends PtyOpenRequest {
+  profileId?: string | null;
+  profileName?: string | null;
+}
+
 export interface SshProfileInfo {
   id: string;
   name: string;
@@ -80,6 +85,7 @@ export interface YaetBridge {
   readonly pty: {
     open(request: PtyOpenRequest, onEvent: (event: PtyEvent) => void): Promise<void>;
     openSsh(request: SshPtyOpenRequest, onEvent: (event: PtyEvent) => void): Promise<void>;
+    openTelnet(request: TelnetPtyOpenRequest, onEvent: (event: PtyEvent) => void): Promise<void>;
     write(id: string, data: string): Promise<void>;
     resize(id: string, cols: number, rows: number): Promise<void>;
     close(id: string): Promise<boolean>;
@@ -327,8 +333,8 @@ function detectPlatform(): string {
 }
 
 async function openPtyChannel(
-  command: 'pty_open' | 'ssh_pty_open',
-  request: PtyOpenRequest | SshPtyOpenRequest,
+  command: 'pty_open' | 'ssh_pty_open' | 'telnet_pty_open',
+  request: PtyOpenRequest | SshPtyOpenRequest | TelnetPtyOpenRequest,
   onEvent: (event: PtyEvent) => void,
 ): Promise<void> {
   if (!isTauriRuntime()) {
@@ -380,6 +386,9 @@ const pty = {
         }
       : null;
     await openPtyChannel('ssh_pty_open', { ...request, trustOnce }, onEvent);
+  },
+  async openTelnet(request: TelnetPtyOpenRequest, onEvent: (event: PtyEvent) => void): Promise<void> {
+    await openPtyChannel('telnet_pty_open', request, onEvent);
   },
 
   async write(id: string, data: string): Promise<void> {
@@ -484,6 +493,42 @@ function openSshCompat(payload: Record<string, any>): void {
     });
 }
 
+function openTelnetCompat(payload: Record<string, any>): void {
+  const id = String(payload['id'] ?? '');
+  if (!id) return;
+  const decoder = new TextDecoder();
+  const config = (payload['config'] ?? {}) as Record<string, any>;
+  const request: TelnetPtyOpenRequest = {
+    id,
+    cols: Number(payload['cols']) || 80,
+    rows: Number(payload['rows']) || 24,
+    profileId: payload['profileId'] ?? config['profileId'] ?? null,
+    profileName: payload['profileName'] ?? config['profileName'] ?? null,
+  };
+  let hadError = false;
+  void pty
+    .openTelnet(request, (event) => {
+      if (event.type === 'data') {
+        const text = decoder.decode(base64ToBytes(event.data), { stream: true });
+        emit('terminal.output', { id, data: text });
+      } else if (event.type === 'error') {
+        hadError = true;
+        emit('error', { category: 'telnet', id, error: event.message });
+      } else if (event.type === 'exit') {
+        emit('session.disconnect.terminal.telnet', { id, error: hadError });
+      }
+    })
+    .catch((err) => {
+      const info = asBridgeError(err);
+      emit('error', {
+        category: 'telnet',
+        id,
+        error: info.message,
+        ...(info.code ? { code: info.code } : {}),
+      });
+    });
+}
+
 function compatSend(channel: string, data?: unknown): void {
   if (!allow(channel, CORE_SEND_CHANNELS)) return;
   // Never bounce a log message into the generic error listener: that listener
@@ -558,6 +603,15 @@ function compatSend(channel: string, data?: unknown): void {
       const id = String(payload['id']);
       hostKeyPrompts.delete(id);
       void pty.close(id).catch(() => undefined);
+      break;
+    }
+    case 'session.open.terminal.telnet': {
+      openTelnetCompat(payload);
+      break;
+    }
+    case 'session.close.terminal.telnet': {
+      if (payload['id'] == null) return;
+      void pty.close(String(payload['id'])).catch(() => undefined);
       break;
     }
     case 'settings.reload':

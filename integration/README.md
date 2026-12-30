@@ -1,8 +1,8 @@
 # Integration tests — real servers in Docker
 
 Integration tests prove the Rust connectors against **real servers**, never
-against fakes. Only OpenSSH is wired up so far (M3); later milestones add
-FTP/Samba/telnet/VNC/RDP services here as their connectors land.
+against fakes. OpenSSH and busybox `telnetd` are wired up so far (M3/M5); later
+milestones add FTP/Samba/VNC/RDP services here as their connectors land.
 
 ## Layers
 
@@ -20,10 +20,10 @@ read them from there.
 ## Running
 
 ```bash
-# In containers (sshd + Rust test runner)
+# In containers (sshd + telnetd + Rust test runner)
 npm run test:integration:docker
 
-# Host mode: sshd published on 127.0.0.1:2223, cargo test on the host
+# Host mode: sshd on 127.0.0.1:2223, telnetd on 127.0.0.1:2323, cargo test on the host
 npm run test:integration:host
 
 # Tear down
@@ -32,12 +32,14 @@ npm run test:integration:down
 
 Host mode uses `/tmp/yaet-v2-it-host/{keys,authkeys}` bind mounts and passes
 `YAET_IT_SSH_HOST=127.0.0.1 YAET_IT_SSH_PORT=2223 YAET_IT_SSH_USER=tester
-YAET_IT_SSH_PASSWORD=tester`.
+YAET_IT_SSH_PASSWORD=tester` and `YAET_IT_TELNET_HOST=127.0.0.1 YAET_IT_TELNET_PORT=2323
+YAET_IT_TELNET_USER=tester YAET_IT_TELNET_PASSWORD=tester`.
 
 ## Rules
 
-1. **The other side is real** — OpenSSH in `integration/docker/sshd.Dockerfile`,
-   never an in-process mock server.
+1. **The other side is real** — OpenSSH in `integration/docker/sshd.Dockerfile`
+   and busybox telnetd in `integration/docker/telnetd.Dockerfile`, never an
+   in-process mock server.
 2. **No green paint** — no `skip`, `assert!(true)`, or fake clients; the tests
    early-return only when the `YAET_IT_SSH_*` env is absent (hermetic unit run).
 3. **Assert server-side effects**, not just client opinions (read back files,

@@ -9,3 +9,7 @@ services:
     volumes:
       - /tmp/yaet-v2-it-host/keys:/keys
       - /tmp/yaet-v2-it-host/authkeys:/authkeys
+
+  telnetd:
+    ports:
+      - "127.0.0.1:2323:23"

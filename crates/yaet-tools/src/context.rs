@@ -401,6 +401,148 @@ pub fn resolve_agent_profile_config(
     resolve_ssh_profile_by_ref(reference, by_id, ctx)
 }
 
+#[derive(Debug, Clone)]
+pub struct ResolvedTelnetConfig {
+    pub profile_id: String,
+    pub profile_name: String,
+    pub host: String,
+    pub port: u32,
+    pub username: Option<String>,
+    pub password: Option<String>,
+    pub proxy: Option<SshProxyConfig>,
+}
+
+impl ResolvedTelnetConfig {
+    pub fn label(&self) -> String {
+        if !self.profile_name.is_empty() {
+            self.profile_name.clone()
+        } else {
+            self.profile_id.clone()
+        }
+    }
+}
+
+fn is_telnet_profile(profile: &Profile) -> bool {
+    profile
+        .profile_data
+        .get("TELNET_TERMINAL")
+        .and_then(Value::as_object)
+        .and_then(|data| data.get("host"))
+        .and_then(Value::as_str)
+        .is_some_and(|host| !host.is_empty())
+}
+
+pub fn resolve_telnet_profile_by_ref(
+    reference: &str,
+    ctx: &ToolContext,
+) -> Result<ResolvedTelnetConfig, ToolError> {
+    let profiles = ctx.load_profiles()?;
+    let profile = find_profile_by_ref(reference, &profiles, false)?;
+    resolve_telnet_profile(&profile, ctx)
+}
+
+fn resolve_telnet_profile(
+    profile: &Profile,
+    ctx: &ToolContext,
+) -> Result<ResolvedTelnetConfig, ToolError> {
+    if !is_telnet_profile(profile) {
+        return Err(ToolError::new(
+            "PROFILE_NOT_TELNET",
+            format!("Profile '{}' is not a Telnet profile", profile.name),
+        ));
+    }
+    let data = profile
+        .profile_data
+        .get("TELNET_TERMINAL")
+        .and_then(Value::as_object)
+        .ok_or_else(|| {
+            ToolError::new(
+                "PROFILE_NOT_TELNET",
+                format!("Profile '{}' is not a Telnet profile", profile.name),
+            )
+        })?;
+    let host = str_field(data, "host").ok_or_else(|| {
+        ToolError::new(
+            "PROFILE_NOT_TELNET",
+            format!("Profile '{}' is not a Telnet profile", profile.name),
+        )
+    })?;
+    let port = data
+        .get("port")
+        .and_then(Value::as_u64)
+        .filter(|p| *p > 0 && *p <= 65535)
+        .map(|p| p as u32)
+        .unwrap_or(23);
+
+    let auth_type = str_field(data, "authType").unwrap_or_default();
+    let secret_id = str_field(data, "secretId");
+    let mut username = None;
+    let mut password = None;
+    if (auth_type.eq_ignore_ascii_case("secret") || secret_id.is_some())
+        && secret_id.is_some()
+    {
+        let sid = secret_id.unwrap_or_default();
+        let secrets = ctx.load_secrets()?;
+        let secret = secrets.iter().find(|s| s.id == sid).ok_or_else(|| {
+            ToolError::new(
+                "SECRET_NOT_FOUND",
+                format!("Secret not found for profile '{}'", profile.name),
+            )
+        })?;
+        match secret.secret_type.to_ascii_lowercase().as_str() {
+            "login_password" | "password_only" => {
+                if !secret.login.is_empty() {
+                    username = Some(secret.login.clone());
+                }
+                if !secret.password.is_empty() {
+                    password = Some(secret.password.clone());
+                }
+            }
+            _ => {}
+        }
+    } else if auth_type.eq_ignore_ascii_case("login") {
+        username = str_field(data, "login");
+        password = str_field(data, "password");
+    } else if let Some(login) = str_field(data, "login") {
+        username = Some(login);
+    }
+
+    let proxy = resolve_profile_proxy(profile, ctx)?;
+    Ok(ResolvedTelnetConfig {
+        profile_id: profile.id.clone(),
+        profile_name: profile.name.clone(),
+        host,
+        port,
+        username,
+        password,
+        proxy,
+    })
+}
+
+pub fn resolve_agent_telnet_profile_config(
+    args: &Value,
+    ctx: &ToolContext,
+) -> Result<ResolvedTelnetConfig, ToolError> {
+    assert_profile_connection_args(args)?;
+    let profile_id = args.get("profileId").and_then(Value::as_str).unwrap_or("");
+    let profile_name = args
+        .get("profileName")
+        .and_then(Value::as_str)
+        .unwrap_or("");
+    if profile_id.is_empty() && profile_name.is_empty() {
+        return Err(ToolError::new(
+            "PROFILE_REQUIRED",
+            "Provide profileId or profileName.",
+        ));
+    }
+    let reference = if !profile_id.is_empty() {
+        profile_id
+    } else {
+        profile_name
+    };
+    resolve_telnet_profile_by_ref(reference, ctx)
+}
+
 fn profile_needs_secrets(profile: &Profile) -> bool {
     ssh_data(profile)
         .map(|sh| str_field(sh, "authType").as_deref() == Some("secret"))

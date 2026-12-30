@@ -2,7 +2,8 @@
 
 Status: 2026-12-30, against `420a0c5` (M4: unified `yaet2` entry, approval bridge, scp_rename v1
 aliases) + local uncommitted changes closing the P0/P1 stubs (`exec_detach`/`exec_read`/`exec_kill`
-and `session_*`) and renaming the binary to `yaet2`. Companion to `docs/tauri-v2-rewrite-plan.md`.
+and `session_*`), renaming the binary to `yaet2`, and M5 Telnet parity. Companion to
+`docs/tauri-v2-rewrite-plan.md`.
 
 ## Legend
 
@@ -35,7 +36,7 @@ surface (21 shared tools, `yaet-surfaces` CLI); **Test** = automated coverage in
 |---|---|---|---|---|---|
 | Policy engine (verbs, command rules, matcher, deny rules) | `yaet-policy/*` (all action verbs incl. v1 connectors) | rules consumed by exec | all MCP/ACP/CLI calls | `policy/tests/policy_tests.rs` | ✅ |
 | Grants / persisted decisions | `yaet-policy/grants.rs` | — | — | `policy_tests.rs` | ✅ |
-| Approval queue + rules | `yaet-policy/approval_queue.rs`, `approval_rules.rs` | tunnel public-bind approval dialog | — | `approval_queue_tests.rs`, tunnels unit test | 🟠 wired for tunnels only; **AI tool loop and MCP/ACP approval bridge (`ai.command-pending` / `policy.approval-pending`) not wired → ask fails closed** |
+| Approval queue + rules | `yaet-policy/approval_queue.rs`, `approval_rules.rs`, `src-tauri/approval_bridge.rs` | tunnel public-bind + AI tool approval dialogs (`ai.command-pending` / `policy.approval-pending`, resolved via `tunnels_resolve_approval`) | — | `approval_queue_tests.rs`, tunnels unit test, frontend approval dispatch specs | ✅ GUI tunnel + AI tool loop wired; headless MCP/ACP has no UI channel → `ask` fails closed by design |
 | Audit log (`ingress → decision → result`, redaction, retention) | `yaet-audit`, `yaet-exec/audit.rs` | all GUI writes | `yaet-surfaces` audited CLI | `audit/tests/audit_tests.rs` | ✅ |
 | Execution lifecycle (agent / human / toolRunner, single pipeline) | `yaet-exec/*` | — | shared by MCP/ACP/CLI/GUI | `exec/tests/exec_tests.rs` | ✅ |
 
@@ -54,8 +55,8 @@ surface (21 shared tools, `yaet-surfaces` CLI); **Test** = automated coverage in
 | Connection pool / reuse / retry | `yaet-connectors/pool.rs` | — | agent tools | `pool_reuses_connections_and_executes` | ✅ |
 | Session recording (asciinema v2) + replay | `yaet-session` | `session_record_*` | `yaet replay` | `session/tests/*.rs` | ✅ |
 | Detached jobs (`exec_detach` / `exec_kill` / `exec_read(pid)`) | `yaet-tools/detached.rs` | — | implemented | `tools/tests/exec_detached_tests.rs` (5) | ✅ process group kill, paged output, limits/pruning |
-| Session attach/list/send/read/close (`session_*`) | `yaet-tools/sessions.rs` | — | implemented (local + SSH PTY) | `tools/tests/session_tests.rs` (3), `remote_integration::session_tools_attach_ssh_pty` | ✅ buffered output, byte offsets, lastN, idle waits |
-| Telnet terminal | — | v1 UI copied | — | — | ⛔ (policy verb exists in `yaet-policy/action.rs`) |
+| Session attach/list/send/read/close (`session_*`) | `yaet-tools/sessions.rs` | — | implemented (local + SSH + Telnet PTY; `target: "profile"` resolves SSH/Telnet by profile type) | `tools/tests/session_tests.rs` (3), `telnet_profile_tests.rs` (4), `remote_integration::session_tools_attach_ssh_pty`, `telnet_integration` (3) | ✅ buffered output, byte offsets, lastN, idle waits |
+| Telnet terminal | `yaet-connectors/telnet.rs`, `yaet-tools/context.rs` | `telnet_pty_open`, `session.open/close.terminal.telnet` bridge | `session_attach` (`target: telnet|profile`, profileId/Name) | `connectors/tests/telnet.rs` (5), `telnet_profile_tests.rs` (4), Docker `telnetd` `telnet_integration` (3) | ✅ negotiation/NAWS/TTYPE, login/password+secret, proxy (fail-closed), recording/lifecycle, 64 KiB cap |
 | Serial terminal | — | v1 UI copied | — | — | ⛔ (policy verb exists) |
 | WinRM terminal | — | v1 UI copied | — | — | ⛔ (no crate, no policy verb) |
 | FTP file explorer | — | v1 UI copied | — | — | ⛔ (policy verb exists) |
@@ -83,7 +84,7 @@ surface (21 shared tools, `yaet-surfaces` CLI); **Test** = automated coverage in
 |---|---|---|---|---|---|
 | OpenAI-compatible provider client (models, chat, SSE streaming, `stream_options` retry, buffered fallback, cancel token, timeouts) | `yaet-ai/lib.rs` | `ai.fetch-models` | — | `ai/tests/unit.rs` (8, mock HTTP) | ✅ |
 | AI chat streaming + context file (`ai.send-chat-stream`, `ai.read-context-file`) | `yaet-ai` | AI chat panel (v1 UI) | — | — | 🟡 no e2e |
-| Agent mode function-call loop through shared runtime/policy | `yaet-exec` + `ai_commands.rs` (`ai.send-with-tools`) | `ai.tool-progress` | dispatch via `yaet-tools` | unit only | 🟠 works, but approval bridge missing → `ask` denied; `chatSessionId`/`crossSessionAccess`/`useContext`/`activeTabId` accepted but unused |
+| Agent mode function-call loop through shared runtime/policy | `yaet-exec` + `ai_commands.rs` (`ai.send-with-tools`) + `approval_bridge.rs` | `ai.tool-progress`, tool approval dialog (`ai.command-pending` / `policy.approval-pending`) | dispatch via `yaet-tools` | unit only | 🟠 `ask` approvals wired via GUI bridge; `chatSessionId`/`crossSessionAccess`/`useContext`/`activeTabId` accepted but unused |
 | Built-in AI tool set | 21 shared tools | — | — | — | 🟠 v1 AI chat exposed 36 tools incl. profile/file/session helpers; v2 AI only sees the 21 shared tools |
 | Persistent chat history / multiple sessions | — | v1 UI copied | — | — | 🟡 untested in v2 |
 | ACP-in-app (`acp.send`, `acp.fetch-models`, `acp.close`) | `yaet-surfaces` | AI chat ACP mode | — | — | 🟡 |
@@ -104,9 +105,12 @@ surface (21 shared tools, `yaet-surfaces` CLI); **Test** = automated coverage in
 
 ## 7. Test / verification summary
 
-- Rust unit+integration (workspace, excluding `yaet-integration-tests`): **165 passed, 0 failed**.
-- Integration crate (Docker sshd): `ssh_integration` 10 passed, `remote_integration` 3 passed
-  (including SSH PTY `session_tools_attach_ssh_pty`); run with `--test-threads=1`.
+- Rust unit+integration (workspace, excluding `yaet-integration-tests`): **174 passed, 0 failed**.
+- Integration crate (Docker sshd + telnetd): `ssh_integration` 10 passed, `remote_integration` 5 passed
+  (including SSH PTY `session_tools_attach_ssh_pty` and cross-process known_hosts pin →
+  same-process MCP connect `cross_process_known_hosts_pin_is_seen_by_mcp_connect`),
+  `telnet_integration` 3 passed (real busybox `telnetd` login/shell, proxy/dead-proxy fail-closed,
+  >64 KiB truncation); run with `--test-threads=1`.
 - Frontend (Angular/Vitest-Karma specs): **551 passed**.
 - Cipher cross-language golden fixtures verified from JS and Rust.
 - Missing: tauri-driver e2e, per-plugin security-semantics regression tests translated from v1 `*.spec.js`, performance benchmark suite.
@@ -115,6 +119,6 @@ surface (21 shared tools, `yaet-surfaces` CLI); **Test** = automated coverage in
 
 1. **Finish M4**: unify entry (`yaet2 mcp|acp`), wire the approval bridge (`policy.approval-pending` + resolution channels), fix `scp_rename` args. *(done in issue #11 worktree changes; keep validating with real GUI smoke.)*
 2. **Close P0/P1 stubs** (`session_*`, `exec_detach/kill`, `exec_read(pid)`) — done (`yaet-tools/detached.rs`, `yaet-tools/sessions.rs`).
-3. **M5 connector parity**: telnet, serial, FTP, SMB, WinRM; then VNC/RDP (M6).
+3. **M5 connector parity**: ~~telnet~~ (done), serial, FTP, SMB, WinRM; then VNC/RDP (M6).
 4. **Runtime survival features**: cloud sync, backup archive, plugin runtime, tray/notifications, auto-update, packaging (M7).
 5. **Security parity tests** from v1 `*.spec.js` (policy bypass, unhandled connector errors, session registry) + benchmark suite (M6/M8).

@@ -178,6 +178,16 @@ fn default_deny_table_and_scope() {
         json!({"target": "profile", "profileId": "p2", "profileType": "SSH_TERMINAL"}),
     );
     assert_eq!(allowed.decision, Decision::Allow);
+    let telnet = verdict(
+        "session_attach",
+        json!({"target": "profile", "profileId": "p3", "profileType": "TELNET_TERMINAL"}),
+    );
+    assert_eq!(telnet.decision, Decision::Allow);
+    let direct_telnet = verdict(
+        "session_attach",
+        json!({"target": "telnet", "profileId": "p3"}),
+    );
+    assert_eq!(direct_telnet.decision, Decision::Allow);
     assert_eq!(
         verdict("scp_read_file", json!({"path": "/x"})).decision,
         Decision::Allow

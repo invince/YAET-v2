@@ -394,3 +394,86 @@ async fn session_tools_attach_ssh_pty() {
     assert_eq!(closed["ok"], true, "{closed}");
     assert_eq!(closed["closed"], true);
 }
+
+
+#[tokio::test]
+async fn known_hosts_pin_child_helper() {
+    let Some(dir) = std::env::var_os("YAET_IT_PIN_DIR") else {
+        return;
+    };
+    let fingerprint = std::env::var("YAET_IT_PIN_FP").expect("YAET_IT_PIN_FP");
+    let ctx = ToolContext::new(dir, YaetEnv::Production).with_master_key("test-master-key");
+    let registry = ToolRegistry::new(ctx);
+    let pinned = registry
+        .call(
+            "yaet_known_hosts",
+            json!({"action": "pin", "profileId": "p1", "fingerprint": fingerprint}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(pinned["ok"], true, "{pinned}");
+    assert_eq!(pinned["status"], "PINNED", "{pinned}");
+}
+
+#[tokio::test]
+async fn cross_process_known_hosts_pin_is_seen_by_mcp_connect() {
+    let Some(env) = it_env() else { return };
+    let dir = tempfile::tempdir().unwrap();
+    write_files(dir.path(), &env, vec![], vec![]);
+    // Construct the long-lived registry first: this mirrors a running MCP
+    // server process whose known_hosts view must not stay stale while another
+    // process (CLI/GUI/MCP pin tool) updates the file.
+    let registry = registry(&dir);
+
+    let refused = registry
+        .call(
+            "ssh_execute",
+            json!({"profileId": "p1", "command": "echo should-not-run"}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(refused["ok"], false);
+    assert_eq!(refused["code"], "HOST_KEY_UNKNOWN");
+
+    let probe = registry
+        .call(
+            "yaet_known_hosts",
+            json!({"action": "probe", "profileId": "p1"}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(probe["ok"], true, "{probe}");
+    let fp = probe["sha256"].as_str().unwrap().to_string();
+
+    // Pin from a separate OS process (the test binary re-enters the helper
+    // test above with the shared config dir).
+    let exe = std::env::current_exe().unwrap();
+    let output = std::process::Command::new(exe)
+        .args(["--exact", "known_hosts_pin_child_helper", "--nocapture"])
+        .env("YAET_IT_PIN_DIR", dir.path())
+        .env("YAET_IT_PIN_FP", &fp)
+        .output()
+        .expect("spawn pin helper process");
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        output.status.success(),
+        "child pin failed: status={} stdout={stdout} stderr={stderr}",
+        output.status
+    );
+    assert!(
+        stdout.contains("1 passed"),
+        "pin helper did not run: stdout={stdout} stderr={stderr}"
+    );
+
+    // Same long-lived registry must observe the external pin on the next call.
+    let connected = registry
+        .call(
+            "ssh_execute",
+            json!({"profileId": "p1", "command": "printf cross-process-ok"}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(connected["ok"], true, "{connected}");
+    assert_eq!(connected["stdout"], "cross-process-ok");
+}

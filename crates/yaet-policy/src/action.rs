@@ -411,7 +411,7 @@ fn session_target(args: &Value) -> String {
         return "profile".into();
     }
     if let Some(explicit) = explicit {
-        if explicit == "ssh" || explicit == "local" {
+        if explicit == "ssh" || explicit == "local" || explicit == "telnet" {
             return explicit;
         }
     }
