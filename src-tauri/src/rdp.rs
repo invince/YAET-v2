@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex};
 use base64::Engine;
 use sha1::{Digest as Sha1Digest, Sha1};
 use sha2::Sha256;
-use tauri::AppHandle;
+use tauri::{AppHandle, Emitter};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::oneshot;
@@ -182,13 +182,13 @@ async fn handle_rdp_ws(mut ws: TcpStream, allowed_host:String, allowed_port:u16)
     let (dest_host, dest_port) = parse_destination(&req.destination);
     if dest_port != allowed_port || dest_host.to_lowercase() != allowed_host.to_lowercase() {
         let _ = ws.write_all(&encode_ws_binary(&build_error(1,502))).await;
-        return Err("destination mismatch".into());
+        return Err(format!("destination mismatch: {}:{} != {}:{}", dest_host, dest_port, allowed_host, allowed_port));
     }
     // TCP connect and X224 exchange
-    let mut tcp = TcpStream::connect((allowed_host.as_str(), allowed_port)).await.map_err(|e| format!("TCP connection failed: {e}"))?;
+    let mut tcp = TcpStream::connect((allowed_host.as_str(), allowed_port)).await.map_err(|e| format!("RDP TCP connect to {}:{} failed: {e}", allowed_host, allowed_port))?;
     tcp.write_all(&req.x224).await.map_err(|e| e.to_string())?;
     let mut x224_response = vec![0u8; 4096];
-    let n = tokio::time::timeout(std::time::Duration::from_secs(15), tcp.read(&mut x224_response)).await.map_err(|_| "Connection timed out".to_string())?.map_err(|e| e.to_string())?;
+    let n = tokio::time::timeout(std::time::Duration::from_secs(15), tcp.read(&mut x224_response)).await.map_err(|_| format!("RDP connection to {}:{} timed out", allowed_host, allowed_port))?.map_err(|e| e.to_string())?;
     if n==0 { return Err("RDP server closed connection without X.224 response".into()); }
     x224_response.truncate(n);
 
@@ -197,7 +197,7 @@ async fn handle_rdp_ws(mut ws: TcpStream, allowed_host:String, allowed_port:u16)
     let config = ClientConfig::builder().dangerous().with_custom_certificate_verifier(verifier).with_no_client_auth();
     let connector = TlsConnector::from(Arc::new(config));
     let server_name = ServerName::try_from(allowed_host.clone()).unwrap_or_else(|_| ServerName::try_from("localhost").unwrap());
-    let tls = connector.connect(server_name, tcp).await.map_err(|e| format!("TLS handshake failed: {e}"))?;
+    let tls = connector.connect(server_name, tcp).await.map_err(|e| format!("RDP TLS handshake to {}:{} failed: {e}", allowed_host, allowed_port))?;
 
     let chain = captured.lock().unwrap().iter().map(|c| c.as_ref().to_vec()).collect::<Vec<_>>();
     let resp = build_response(&format!("{allowed_host}:{allowed_port}"), &x224_response, &chain);
@@ -220,7 +220,7 @@ async fn handle_rdp_ws(mut ws: TcpStream, allowed_host:String, allowed_port:u16)
     Ok(())
 }
 
-pub async fn open_rdp(_app: AppHandle, state: &RdpState, id: String, host: String, port: u16) -> Result<u16, String> {
+pub async fn open_rdp(app: AppHandle, state: &RdpState, id: String, host: String, port: u16) -> Result<u16, String> {
     if host.trim().is_empty() { return Err("RDP host is required".into()); }
     let listener = TcpListener::bind(("127.0.0.1",0u16)).await.map_err(|e| format!("RDP proxy bind failed: {e}"))?;
     let local_port = listener.local_addr().map_err(|e| e.to_string())?.port();
@@ -235,8 +235,12 @@ pub async fn open_rdp(_app: AppHandle, state: &RdpState, id: String, host: Strin
                 accepted = listener.accept() => {
                     let (ws_stream, _) = match accepted { Ok(v)=>v, Err(_) => break };
                     let host2=host.clone();
+                    let app2 = app.clone();
+                    let id2 = id.clone();
                     tokio::spawn(async move {
-                        let _ = handle_rdp_ws(ws_stream, host2, port).await;
+                        if let Err(err) = handle_rdp_ws(ws_stream, host2, port).await {
+                            let _ = app2.emit("error", serde_json::json!({"category":"rdp","id":id2,"error": err}));
+                        }
                     });
                     // one session proxy
                     break;
