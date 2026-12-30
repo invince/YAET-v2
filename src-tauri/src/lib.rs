@@ -1,9 +1,30 @@
 #[macro_use]
 pub mod ai_commands;
 
+pub mod approval_bridge;
 pub mod file_explorer;
 pub mod support;
 pub mod tunnels;
+
+/// CLI subcommands handled by `yaet_surfaces::cli::run` instead of launching the GUI.
+/// No args (or unknown args) fall through to the Tauri GUI.
+pub fn is_cli_subcommand(args: &[String]) -> bool {
+    matches!(
+        args.first().map(|s| s.as_str()),
+        Some(
+            "mcp"
+                | "acp"
+                | "doctor"
+                | "masterkey"
+                | "known-hosts"
+                | "profiles"
+                | "replay"
+                | "cloud"
+                | "--help"
+                | "-h"
+        )
+    )
+}
 
 use std::collections::HashMap;
 use std::io::Read;
@@ -1014,13 +1035,17 @@ fn tunnels_resolve_approval(
     approved: bool,
     trust_source: Option<bool>,
     state: State<'_, tunnels::TunnelState>,
+    approval_state: State<'_, std::sync::Arc<approval_bridge::ApprovalBridgeState>>,
     app: AppHandle,
 ) -> bool {
-    let handled = tunnels::resolve_approval(&state, request_id, approved, trust_source.unwrap_or(false));
-    if handled {
+    let trust = trust_source.unwrap_or(false);
+    let tunnel_handled =
+        tunnels::resolve_approval(&state, request_id.clone(), approved, trust);
+    let tool_handled = approval_state.resolve(&request_id, approved, trust);
+    if tunnel_handled {
         state_emit(&app, &state);
     }
-    handled
+    tunnel_handled || tool_handled
 }
 
 fn state_emit(app: &AppHandle, state: &tunnels::TunnelState) {
@@ -1290,6 +1315,7 @@ pub fn run() {
         .manage(LocalFileState::default())
         .manage(file_explorer::FileExplorerState::default())
         .manage(tunnels::TunnelState::default())
+        .manage(std::sync::Arc::new(approval_bridge::ApprovalBridgeState::default()))
         .invoke_handler(tauri::generate_handler![
             app_info,
             open_devtools,
@@ -1345,4 +1371,38 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .expect("error while running YAET");
+}
+
+#[cfg(test)]
+mod cli_entry_tests {
+    use super::is_cli_subcommand;
+
+    fn args(v: &[&str]) -> Vec<String> {
+        v.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn routes_headless_subcommands() {
+        for cmd in [
+            "mcp",
+            "acp",
+            "doctor",
+            "masterkey",
+            "known-hosts",
+            "profiles",
+            "replay",
+            "cloud",
+            "--help",
+            "-h",
+        ] {
+            assert!(is_cli_subcommand(&args(&[cmd])), "{cmd} should route to CLI");
+        }
+    }
+
+    #[test]
+    fn gui_mode_for_no_args_or_unknown() {
+        assert!(!is_cli_subcommand(&args(&[])));
+        assert!(!is_cli_subcommand(&args(&["--some-tauri-flag"])));
+        assert!(!is_cli_subcommand(&args(&["unknown"])));
+    }
 }

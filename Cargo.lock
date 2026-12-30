@@ -6519,6 +6519,7 @@ dependencies = [
 name = "yaet"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
  "base64 0.22.1",
  "serde",
  "serde_json",
@@ -6526,10 +6527,13 @@ dependencies = [
  "tauri-build",
  "tokio",
  "yaet-ai",
+ "yaet-audit",
  "yaet-cipher",
  "yaet-connectors",
  "yaet-core",
+ "yaet-exec",
  "yaet-keyring",
+ "yaet-policy",
  "yaet-session",
  "yaet-surfaces",
  "yaet-tools",

@@ -247,14 +247,16 @@ pub fn shared_tool_definitions() -> Vec<Tool> {
         },
         Tool {
             name: "scp_rename",
-            description: "Rename or move a remote file/directory via SFTP/SCP. Provide absolute target OR newName in the same directory.",
+            description: "Rename or move a remote file/directory via SFTP/SCP. Provide absolute target (or v1 alias newPath) OR newName in the same directory. v1 aliases oldPath/newPath are accepted.",
             input_schema: scp_schema(
                 json!({
-                    "source": { "type": "string", "description": "Existing remote absolute path starting with /." },
-                    "target": { "type": "string", "description": "Optional absolute destination path. Takes precedence over newName." },
+                    "source": { "type": "string", "description": "Existing remote absolute path starting with /. (v1 alias: oldPath)" },
+                    "oldPath": { "type": "string", "description": "v1 alias for source." },
+                    "target": { "type": "string", "description": "Optional absolute destination path. Takes precedence over newName. (v1 alias: newPath)" },
+                    "newPath": { "type": "string", "description": "v1 alias for target." },
                     "newName": { "type": "string", "description": "Optional new name inside the source directory." }
                 }),
-                &["source"],
+                &[],
             ),
             kind: ToolKind::ScpRename,
         },

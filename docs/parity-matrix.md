@@ -1,7 +1,7 @@
 # YAET v1 → v2 Parity Matrix
 
-Status: 2026-12-30, against `main@30b87ce` (M4 in progress; work committed but M4 exit
-criteria not fully met). Companion to `docs/tauri-v2-rewrite-plan.md`.
+Status: 2026-12-30, against `main@30b87ce` + local issue #11 M4 wrap-up changes (unified entry,
+approval bridge, scp_rename v1 aliases). Companion to `docs/tauri-v2-rewrite-plan.md`.
 
 ## Legend
 
@@ -112,7 +112,7 @@ surface (21 shared tools, `yaet-surfaces` CLI); **Test** = automated coverage in
 
 ## 8. Priority rollout implied by this matrix
 
-1. **Finish M4**: unify entry (`yaet mcp|acp`), wire the approval bridge (`policy.approval-pending` + resolution channels), fix `scp_rename` args.
+1. **Finish M4**: unify entry (`yaet mcp|acp`), wire the approval bridge (`policy.approval-pending` + resolution channels), fix `scp_rename` args. *(done in issue #11 worktree changes; keep validating with real GUI smoke.)*
 2. **Close P0/P1 stubs** (`session_*`, `exec_detach/kill`, `exec_read(pid)`) — blocks replacing v1 for Hermes/agent use.
 3. **M5 connector parity**: telnet, serial, FTP, SMB, WinRM; then VNC/RDP (M6).
 4. **Runtime survival features**: cloud sync, backup archive, plugin runtime, tray/notifications, auto-update, packaging (M7).

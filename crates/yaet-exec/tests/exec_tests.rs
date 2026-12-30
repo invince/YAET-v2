@@ -821,3 +821,24 @@ async fn result_entries_match_between_runners() {
 fn _future_alias() -> Pin<Box<dyn Future<Output = ()>>> {
     Box::pin(async {})
 }
+
+#[tokio::test]
+#[serial]
+async fn agent_ask_without_channel_returns_clear_error_code() {
+    let _audit = TempAudit::new();
+    let res = run_agent(
+        "local_execute",
+        json!({"command": "ls"}),
+        agent_context("gui").with_rules(ask_rule()),
+        ok_exec(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(res["ok"], false);
+    assert_eq!(res["code"], "APPROVAL_DENIED");
+    let err = res["error"].as_str().unwrap_or("");
+    assert!(
+        err.contains("no approval channel"),
+        "error should be explicit: {err}"
+    );
+}

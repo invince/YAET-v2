@@ -86,7 +86,7 @@ async fn tools_call(runtime: &Runtime, request: &Value, id: Value) -> Value {
         yaet_exec::record_unknown_tool("mcp", None, Some(&args), "MISSING_TOOL_NAME");
         return error_response(id, -32602, "Missing tool name");
     }
-    match dispatch(runtime, name, args, "mcp").await.value {
+    match dispatch(runtime, name, args, "mcp", None).await.value {
         Ok(value) => {
             let is_error = value.get("ok") == Some(&json!(false));
             let mut result = json!({

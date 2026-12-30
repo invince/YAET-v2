@@ -12,15 +12,19 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+async-trait = "0.1"
 base64 = "0.22"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tauri = { version = "2", features = [] }
-tokio = { version = "1", features = ["sync", "time"] }
+tokio = { version = "1", features = ["rt-multi-thread", "sync", "time"] }
+yaet-audit = { path = "../crates/yaet-audit" }
 yaet-core = { path = "../crates/yaet-core" }
 yaet-cipher = { path = "../crates/yaet-cipher" }
 yaet-connectors = { path = "../crates/yaet-connectors" }
+yaet-exec = { path = "../crates/yaet-exec" }
 yaet-keyring = { path = "../crates/yaet-keyring" }
+yaet-policy = { path = "../crates/yaet-policy" }
 yaet-tools = { path = "../crates/yaet-tools" }
 yaet-session = { path = "../crates/yaet-session" }
 yaet-ai = { path = "../crates/yaet-ai" }

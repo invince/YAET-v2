@@ -119,7 +119,7 @@ impl AcpServer {
             yaet_exec::record_unknown_tool("acp", None, Some(&args), "MISSING_TOOL_NAME");
             return create_error(id, -32602, "Unknown tool: ");
         }
-        match dispatch(runtime, name, args, "acp").await.value {
+        match dispatch(runtime, name, args, "acp", None).await.value {
             Ok(value) => {
                 let is_error = value.get("ok") == Some(&json!(false));
                 let mut result = json!({
@@ -183,7 +183,7 @@ impl AcpServer {
                 continue;
             }
             let args = json!({ "prompt": prompt_text, "sessionId": session_id, "model": model });
-            match dispatch(runtime, tool.name, args, "acp").await.value {
+            match dispatch(runtime, tool.name, args, "acp", None).await.value {
                 Ok(value) => {
                     let rendered = if let Some(s) = value.as_str() {
                         s.to_string()

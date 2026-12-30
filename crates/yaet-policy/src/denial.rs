@@ -38,11 +38,15 @@ pub fn approval_denial_result(action: &Action, verdict: &Verdict, reason: Option
         Some("cancelled") => "APPROVAL_CANCELLED",
         _ => "APPROVAL_DENIED",
     };
-    let reason = reason.unwrap_or("denied");
+    let label = match reason {
+        Some("no_approval_channel") => "required (no approval channel)",
+        Some(r) => r,
+        None => "denied",
+    };
     json!({
         "ok": false,
         "code": code,
-        "error": format!("Approval {} for {}: {}", reason, action.tool, verdict.reason),
+        "error": format!("Approval {} for {}: {}", label, action.tool, verdict.reason),
         "policyId": verdict.policy_id,
         "verb": action.verb.as_str(),
         "hint": hint_for(action),

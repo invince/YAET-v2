@@ -872,15 +872,28 @@ pub async fn scp_stat(ctx: &ToolContext, config: &ResolvedSshConfig, args: &Valu
 }
 
 pub async fn scp_rename(ctx: &ToolContext, config: &ResolvedSshConfig, args: &Value) -> Value {
-    let source = match required_absolute_path(args.get("source")) {
+    // Accept v1 aliases: oldPath -> source, newPath -> target.
+    let source_arg = args
+        .get("source")
+        .filter(|v| v.as_str().is_some_and(|s| !s.is_empty()))
+        .or_else(|| {
+            args.get("oldPath")
+                .filter(|v| v.as_str().is_some_and(|s| !s.is_empty()))
+        });
+    let source = match required_absolute_path(source_arg) {
         Ok(path) => path,
         Err(err) => return err,
     };
-    let target = if let Some(raw_target) = args
+    let target_arg = args
         .get("target")
         .and_then(Value::as_str)
         .filter(|s| !s.is_empty())
-    {
+        .or_else(|| {
+            args.get("newPath")
+                .and_then(Value::as_str)
+                .filter(|s| !s.is_empty())
+        });
+    let target = if let Some(raw_target) = target_arg {
         match required_absolute_path(Some(&Value::String(raw_target.to_string()))) {
             Ok(path) => path,
             Err(err) => return err,
@@ -898,7 +911,7 @@ pub async fn scp_rename(ctx: &ToolContext, config: &ResolvedSshConfig, args: &Va
                 json!({
                     "source": source,
                     "newName": new_name,
-                    "hint": "Use target for a different directory, or pass only the new basename.",
+                    "hint": "Use target/newPath for a different directory, or pass only the new basename.",
                 }),
             );
         }
@@ -906,7 +919,7 @@ pub async fn scp_rename(ctx: &ToolContext, config: &ResolvedSshConfig, args: &Va
     } else {
         return sftp_failure(
             "RENAME_TARGET_REQUIRED",
-            "Provide absolute target or newName",
+            "Provide absolute target (or newPath) or newName",
             json!({"source": source}),
         );
     };

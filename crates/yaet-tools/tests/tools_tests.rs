@@ -406,6 +406,33 @@ async fn known_hosts_list_and_action_errors() {
 }
 
 #[tokio::test]
+async fn scp_rename_accepts_v1_oldpath_newpath_aliases() {
+    let (_dir, registry) = registry();
+    // oldPath/newPath aliases should be accepted (v1 compat). With a fake
+    // profile the call fails at profile resolution, not at arg parsing.
+    let err = registry
+        .call(
+            "scp_rename",
+            json!({"profileId": "nope", "oldPath": "/tmp/a", "newPath": "/tmp/b"}),
+        )
+        .await
+        .unwrap_err();
+    assert!(
+        err.code != "PATH_REQUIRED" && err.code != "RENAME_TARGET_REQUIRED",
+        "aliases should be accepted, got: {} {}",
+        err.code,
+        err.message
+    );
+    // It should fail on profile resolution, proving arg parsing accepted the aliases.
+    assert!(
+        err.code == "PROFILE_NOT_FOUND" || err.code == "PROFILE_RESOLVE_FAILED",
+        "expected profile resolution error, got: {} {}",
+        err.code,
+        err.message
+    );
+}
+
+#[tokio::test]
 async fn exec_and_session_tools_have_typed_boundaries() {
     let (_dir, registry) = registry();
     let read = registry.call("exec_read", json!({})).await.unwrap();

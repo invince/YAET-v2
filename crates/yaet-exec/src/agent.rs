@@ -125,7 +125,11 @@ where
                             reason: Some(reason),
                         },
                     );
-                    return Ok(approval_denied(&decided, &verdict, Some("denied")));
+                    return Ok(approval_denied(
+                        &decided,
+                        &verdict,
+                        Some("no_approval_channel"),
+                    ));
                 }
                 audit::approval(
                     context,

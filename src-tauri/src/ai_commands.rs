@@ -14,9 +14,12 @@
 //! prompt dispatch (`acp.send`) are synchronous commands that drive the
 //! async loop on a dedicated runtime via `block_on`.
 
+use std::sync::Arc;
+
 use serde_json::{json, Value};
 use tauri::{AppHandle, Emitter};
 use yaet_ai::{self, ChatOptions, StreamEvent};
+use yaet_exec::ApprovalChannel;
 use yaet_surfaces;
 
 const MAX_LOOP_DEPTH: usize = 10;
@@ -62,7 +65,7 @@ fn emit_tool_progress(app: &AppHandle, tool_name: &str, args: &Value, entry: Val
         "error": entry.get("error").cloned().unwrap_or(Value::Null),
         "ts": now_ms(),
     });
-    let _ = app.emit("ai.tool-progress", payload);
+    let _ = app.emit(&crate::support::event_name("ai.tool-progress"), payload);
 }
 
 /// The AI function-call loop: call the model with tool definitions, execute
@@ -77,6 +80,7 @@ async fn run_function_loop(
     mut messages: Vec<Value>,
     tools: Vec<Value>,
     runtime: &yaet_surfaces::Runtime,
+    approval: Option<Arc<dyn ApprovalChannel>>,
     mut depth: usize,
 ) -> Result<Value, String> {
     loop {
@@ -133,9 +137,15 @@ async fn run_function_loop(
                     .to_string();
                 // The dispatch outcome: a successful tool result, or an
                 // error object when the tool failed / was denied.
-                let outcome = match yaet_surfaces::tools::dispatch(runtime, &tool_name, args.clone(), "ai")
-                    .await
-                    .value
+                let outcome = match yaet_surfaces::tools::dispatch(
+                    runtime,
+                    &tool_name,
+                    args.clone(),
+                    "ai",
+                    approval.clone(),
+                )
+                .await
+                .value
                 {
                     Ok(value) => json!({ "result": value }),
                     Err(err) => json!({ "error": err.message }),
@@ -195,7 +205,7 @@ pub async fn send_chat_stream_command(
         ChatOptions::default(),
         move |event: StreamEvent| {
             let payload = serde_json::to_value(&event).unwrap_or(Value::Null);
-            let _ = emitter_app.emit("ai.web-chunk", payload);
+            let _ = emitter_app.emit(&crate::support::event_name("ai.web-chunk"), payload);
         },
     )
     .await
@@ -280,6 +290,7 @@ pub fn ai_read_context_file(file_path: String) -> Value {
 #[tauri::command]
 pub fn ai_send_with_tools(
     app: AppHandle,
+    approval_state: tauri::State<'_, Arc<crate::approval_bridge::ApprovalBridgeState>>,
     api_url: String,
     token: String,
     model: String,
@@ -302,6 +313,13 @@ pub fn ai_send_with_tools(
     let messages = messages_from_value(&messages)?;
     let runtime = yaet_surfaces::load_runtime().map_err(|e| e)?;
     let tools = tool_definitions_from_runtime(&runtime);
+    let approval: Option<Arc<dyn ApprovalChannel>> = Some(Arc::new(
+        crate::approval_bridge::TauriApprovalChannel::new(
+            app.clone(),
+            approval_state.inner().clone(),
+            yaet_core::app_config_path(),
+        ),
+    ));
     // The tool-dispatch path is not Send; drive the loop on a dedicated
     // runtime and block until it finishes.
     let rt = tokio::runtime::Runtime::new().map_err(|e| e.to_string())?;
@@ -314,6 +332,7 @@ pub fn ai_send_with_tools(
         messages,
         tools,
         &runtime,
+        approval,
         0,
     ))
 }
@@ -412,7 +431,7 @@ pub fn acp_send(
     // The frontend ACP chunk listener expects {full, done} to settle.
     let app = app.clone();
     let payload = json!({"full": text, "done": true});
-    let _ = app.emit("acp.chunk", payload);
+    let _ = app.emit(&crate::support::event_name("acp.chunk"), payload);
     Ok(text)
 }
 
