@@ -660,6 +660,12 @@ function compatSend(channel: string, data?: unknown): void {
       void pty.close(String(payload['id'])).catch(() => undefined);
       break;
     }
+    case 'session.disconnect.rd.vnc': {
+      const id = String(payload?.id ?? payload ?? '');
+      if (!id) return;
+      void invoke('vnc_close', { id }).catch(() => undefined);
+      break;
+    }
     case 'session.open.terminal.serial': {
       openSerialCompat(payload);
       break;
@@ -815,6 +821,14 @@ async function compatInvoke(channel: string, data?: unknown): Promise<unknown> {
       if (!id || !profileId) throw new Error('Samba file explorer registration requires id and profileId');
       await invoke('file_explorer_register_samba', { id, profileId });
       return null;
+    }
+
+    case 'session.open.rd.vnc': {
+      const id = String(payload?.id ?? '');
+      const host = String(payload?.host ?? '');
+      const port = Number(payload?.port ?? 5900);
+      if (!id || !host) throw new Error('VNC open requires id and host');
+      return await invoke('vnc_open', { id, host, port });
     }
     case 'file-explorer.op':
       return await invoke('file_explorer_op', {

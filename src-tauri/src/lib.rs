@@ -5,6 +5,7 @@ pub mod approval_bridge;
 pub mod file_explorer;
 pub mod support;
 pub mod tunnels;
+pub mod vnc;
 
 /// CLI subcommands handled by `yaet_surfaces::cli::run` instead of launching the GUI.
 /// No args (or unknown args) fall through to the Tauri GUI.
@@ -1198,6 +1199,16 @@ async fn file_explorer_register_ftp(
 }
 
 #[tauri::command]
+async fn vnc_open(app: AppHandle, id: String, host: String, port: u16, state: State<'_, vnc::VncState>) -> Result<u16, String> {
+    vnc::open_vnc(app, &state, id, host, port).await
+}
+
+#[tauri::command]
+fn vnc_close(id: String, state: State<'_, vnc::VncState>) -> bool {
+    vnc::close_vnc(&state, &id)
+}
+
+#[tauri::command]
 async fn file_explorer_register_samba(
     id: String,
     profile_id: String,
@@ -1575,6 +1586,7 @@ pub fn run() {
         .manage(recorder)
         .manage(LocalFileState::default())
         .manage(file_explorer::FileExplorerState::default())
+        .manage(vnc::VncState::default())
         .manage(tunnels::TunnelState::default())
         .manage(std::sync::Arc::new(approval_bridge::ApprovalBridgeState::default()))
         .invoke_handler(tauri::generate_handler![
@@ -1618,6 +1630,8 @@ pub fn run() {
             file_explorer_register,
             file_explorer_register_ftp,
             file_explorer_register_samba,
+            vnc_open,
+            vnc_close,
             file_explorer_close,
             file_explorer_op,
             file_explorer_upload,
