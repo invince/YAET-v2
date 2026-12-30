@@ -201,7 +201,10 @@ async fn handle_rdp_ws(mut ws: TcpStream, allowed_host:String, allowed_port:u16)
 
     let captured: Arc<Mutex<Vec<CertificateDer<'static>>>> = Arc::new(Mutex::new(Vec::new()));
     let verifier = Arc::new(TofuVerifier { host: allowed_host.clone(), port: allowed_port, captured: captured.clone() });
-    let config = ClientConfig::builder().dangerous().with_custom_certificate_verifier(verifier).with_no_client_auth();
+    let config = ClientConfig::builder_with_protocol_versions(&[&rustls::version::TLS12])
+        .dangerous()
+        .with_custom_certificate_verifier(verifier)
+        .with_no_client_auth();
     let connector = TlsConnector::from(Arc::new(config));
     let server_name = ServerName::try_from(allowed_host.clone()).unwrap_or_else(|_| ServerName::try_from("localhost").unwrap());
     let tls = connector.connect(server_name, tcp).await.map_err(|e| format!("RDP TLS handshake to {}:{} failed: {e}", allowed_host, allowed_port))?;
@@ -245,7 +248,9 @@ pub async fn open_rdp(app: AppHandle, state: &RdpState, id: String, host: String
                     let app2 = app.clone();
                     let id2 = id.clone();
                     tokio::spawn(async move {
+                        let label = format!("id={id2} {host2}:{port}");
                         if let Err(err) = handle_rdp_ws(ws_stream, host2, port).await {
+                            eprintln!("[rdp] proxy error ({label}): {err}");
                             let _ = app2.emit("error", serde_json::json!({"category":"rdp","id":id2,"error": err}));
                         }
                     });
