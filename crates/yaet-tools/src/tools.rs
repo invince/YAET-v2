@@ -344,12 +344,12 @@ pub fn shared_tool_definitions() -> Vec<Tool> {
         },
         Tool {
             name: "session_attach",
-            description: "Open a stateful interactive PTY session and return the first captured output. Prefer profileId/profileName for SSH/Telnet; use target \"profile\" to open either.",
+            description: "Open a stateful interactive PTY session and return the first captured output. Prefer profileId/profileName for SSH/Telnet/Serial; use target \"profile\" to open by profile type.",
             input_schema: plain_schema(
                 json!({
-                    "target": { "type": "string", "enum": ["ssh", "local", "telnet", "profile"], "description": "Terminal target. Default: ssh when a profile is given, local otherwise. Use \"profile\" with profileId/profileName to open an SSH or Telnet profile by type." },
+                    "target": { "type": "string", "enum": ["ssh", "local", "telnet", "serial", "profile"], "description": "Terminal target. Default: ssh when a profile is given, local otherwise. Use \"profile\" with profileId/profileName to open SSH, Telnet or Serial by profile type." },
                     "profileId": { "type": "string", "description": "YAET profile id from yaet_profiles." },
-                    "profileName": { "type": "string", "description": "YAET profile name for SSH or Telnet." },
+                    "profileName": { "type": "string", "description": "YAET profile name for SSH, Telnet or Serial." },
                     "rows": { "type": "number", "default": 24 },
                     "cols": { "type": "number", "default": 80 },
                     "cwd": { "type": "string", "description": "Local terminal working directory." },

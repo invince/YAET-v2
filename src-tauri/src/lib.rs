@@ -40,9 +40,9 @@ use crate::ai_commands::{ai_fetch_models, ai_send_chat, ai_send_chat_stream, ai_
 use serde::Serialize;
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Emitter, Manager, State};
-use yaet_connectors::{LocalPty, PtyOptions, SshClient, SshConfig, SshConnection, SshError, SshPty, SshPtyEvent, SshPtyOptions, TelnetConfig, TelnetEvent, TelnetPty, TrustedHostKey};
+use yaet_connectors::{list_serial_ports, LocalPty, PtyOptions, SerialConfig, SerialEvent, SerialPty, SshClient, SshConfig, SshConnection, SshError, SshPty, SshPtyEvent, SshPtyOptions, TelnetConfig, TelnetEvent, TelnetPty, TrustedHostKey};
 use yaet_keyring::resolve_master_key;
-use yaet_tools::{resolve_ssh_profile_by_ref, resolve_telnet_profile_by_ref, ToolContext};
+use yaet_tools::{resolve_serial_profile_by_ref, resolve_ssh_profile_by_ref, resolve_telnet_profile_by_ref, ToolContext};
 use yaet_core::{KnownHosts, YaetEnv};
 use yaet_session::SessionRecorderRegistry;
 use serde_json::{json, Value};
@@ -67,6 +67,7 @@ enum PtyKind {
     Local(Mutex<LocalPty>),
     Ssh(SshPty),
     Telnet(TelnetPty),
+    Serial(SerialPty),
 }
 
 struct RecorderState {
@@ -671,6 +672,9 @@ fn pty_write(
         PtyKind::Telnet(pty) => {
             if pty.write(data.into_bytes()) { Ok(()) } else { Err("telnet pty write failed".into()) }
         }
+        PtyKind::Serial(pty) => {
+            if pty.write(data.into_bytes()) { Ok(()) } else { Err("serial pty write failed".into()) }
+        }
     }
 }
 
@@ -693,8 +697,8 @@ fn pty_resize(
         PtyKind::Ssh(pty) => {
             if pty.resize(cols as u32, rows as u32) { Ok(()) } else { Err("ssh pty resize failed".into()) }
         }
-        // Telnet has no PTY resize; v1 treated resize as a no-op.
-        PtyKind::Telnet(_) => Ok(()),
+        // Telnet and serial have no PTY resize; v1 treated resize as a no-op.
+        PtyKind::Telnet(_) | PtyKind::Serial(_) => Ok(()),
     }
 }
 
@@ -717,6 +721,7 @@ fn pty_close(
                 }
                 PtyKind::Ssh(pty) => pty.close(),
                 PtyKind::Telnet(pty) => pty.close(),
+                PtyKind::Serial(pty) => pty.close(),
             }
             if let Some(connection) = entry.connection {
                 tauri::async_runtime::spawn(async move { connection.close().await; });
@@ -952,6 +957,131 @@ async fn telnet_pty_open(
                         let _ = event_channel.send(PtyEvent::Error { message });
                     } else if code == "TELNET_CONNECTION_ERROR" {
                         had_error = true;
+                    }
+                    break;
+                }
+            }
+        }
+        recorder_registry.stop(&thread_id);
+        let _ = exit_channel.send(PtyEvent::Exit {
+            code: if had_error { Some(1) } else { Some(0) },
+        });
+        if let Some(state) = app.try_state::<PtyState>() {
+            if let Ok(mut sessions) = state.sessions.lock() {
+                sessions.remove(&thread_id);
+            }
+        }
+    });
+    Ok(())
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SerialPortEntry {
+    path: String,
+    manufacturer: String,
+    friendly_name: String,
+}
+
+#[tauri::command]
+fn serial_list_ports() -> Vec<SerialPortEntry> {
+    list_serial_ports()
+        .into_iter()
+        .map(|p| SerialPortEntry {
+            path: p.path,
+            manufacturer: p.manufacturer,
+            friendly_name: p.friendly_name,
+        })
+        .collect()
+}
+
+#[tauri::command]
+async fn serial_pty_open(
+    id: String,
+    profile_id: Option<String>,
+    profile_name: Option<String>,
+    cols: u16,
+    rows: u16,
+    on_event: Channel<PtyEvent>,
+    state: State<'_, PtyState>,
+    recorder: State<'_, RecorderState>,
+    app: AppHandle,
+) -> Result<(), SshCommandError> {
+    let _ = (cols, rows);
+    if state
+        .sessions
+        .lock()
+        .map_err(|_| SshCommandError::plain("INTERNAL", "pty state poisoned"))?
+        .contains_key(&id)
+    {
+        return Err(SshCommandError::plain(
+            "PTY_ALREADY_OPEN",
+            format!("pty session '{id}' already exists"),
+        ));
+    }
+    let env = YaetEnv::detect();
+    let keyring = yaet_keyring::Keyring::new(yaet_core::app_config_path(), env);
+    let master = resolve_master_key(None, Some(&keyring)).ok().map(|r| r.key);
+    let mut ctx = ToolContext::new(yaet_core::app_config_path(), env);
+    if let Some(key) = master.filter(|k| !k.is_empty()) {
+        ctx = ctx.with_master_key(key);
+    }
+    let reference = profile_id
+        .clone()
+        .filter(|s| !s.is_empty())
+        .or(profile_name.clone().filter(|s| !s.is_empty()))
+        .ok_or_else(|| {
+            SshCommandError::plain("PROFILE_REQUIRED", "provide profileId or profileName")
+        })?;
+    let config = resolve_serial_profile_by_ref(&reference, &ctx)
+        .map_err(|e| SshCommandError::plain(e.code, e.message))?;
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<SerialEvent>();
+    let pty = SerialPty::open(
+        SerialConfig {
+            path: config.path,
+            baud_rate: config.baud_rate,
+            data_bits: config.data_bits,
+            stop_bits: config.stop_bits,
+            parity: config.parity,
+            rtscts: config.rtscts,
+            xon: config.xon,
+            xoff: config.xoff,
+        },
+        tx,
+    )
+    .map_err(|e| SshCommandError::plain(e.code, e.message))?;
+    state
+        .sessions
+        .lock()
+        .map_err(|_| SshCommandError::plain("INTERNAL", "pty state poisoned"))?
+        .insert(
+            id.clone(),
+            PtyEntry {
+                kind: PtyKind::Serial(pty),
+                connection: None,
+                metrics: Mutex::new(MetricsCpuState::default()),
+            },
+        );
+    let event_channel = on_event.clone();
+    let exit_channel = on_event;
+    let thread_id = id.clone();
+    let recorder_registry = Arc::clone(&recorder.registry);
+    tauri::async_runtime::spawn(async move {
+        let mut had_error = false;
+        while let Some(event) = rx.recv().await {
+            match event {
+                SerialEvent::Data(data) => {
+                    let text = String::from_utf8_lossy(&data);
+                    recorder_registry.output(&thread_id, &text);
+                    let data = base64::engine::general_purpose::STANDARD.encode(&data);
+                    if event_channel.send(PtyEvent::Data { data }).is_err() {
+                        break;
+                    }
+                }
+                SerialEvent::Disconnect { error } => {
+                    if let Some(message) = error {
+                        had_error = true;
+                        let _ = event_channel.send(PtyEvent::Error { message });
                     }
                     break;
                 }
@@ -1456,6 +1586,8 @@ pub fn run() {
             pty_open,
             ssh_pty_open,
             telnet_pty_open,
+            serial_pty_open,
+            serial_list_ports,
             pty_write,
             pty_resize,
             pty_close,

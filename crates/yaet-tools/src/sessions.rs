@@ -13,14 +13,14 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde_json::{json, Map, Value};
 use yaet_connectors::{
-    LocalPty, PtyOptions, SshClient, SshConfig, SshPty, SshPtyEvent, SshPtyOptions,
-    TelnetConfig, TelnetEvent, TelnetPty,
+    LocalPty, PtyOptions, SerialConfig, SerialEvent, SerialPty, SshClient, SshConfig, SshPty,
+    SshPtyEvent, SshPtyOptions, TelnetConfig, TelnetEvent, TelnetPty,
 };
 use yaet_core::KnownHosts;
 
 use crate::context::{
-    find_profile_by_ref, resolve_agent_profile_config, resolve_agent_telnet_profile_config,
-    ToolContext,
+    find_profile_by_ref, resolve_agent_profile_config, resolve_agent_serial_profile_config,
+    resolve_agent_telnet_profile_config, ToolContext,
 };
 use crate::error::ToolError;
 
@@ -174,6 +174,7 @@ enum SessionBackend {
     Local { pty: Arc<Mutex<LocalPty>> },
     Ssh { pty: SshPty },
     Telnet { pty: TelnetPty },
+    Serial { pty: SerialPty },
 }
 
 struct SessionEntry {
@@ -196,6 +197,7 @@ impl SessionEntry {
             }
             SessionBackend::Ssh { pty } => Ok(pty.write(data.to_vec())),
             SessionBackend::Telnet { pty } => Ok(pty.write(data.to_vec())),
+            SessionBackend::Serial { pty } => Ok(pty.write(data.to_vec())),
         }
     }
 
@@ -208,6 +210,7 @@ impl SessionEntry {
             }
             SessionBackend::Ssh { pty } => pty.close(),
             SessionBackend::Telnet { pty } => pty.close(),
+            SessionBackend::Serial { pty } => pty.close(),
         }
     }
 }
@@ -644,6 +647,7 @@ impl SessionRegistry {
             Some("ssh") => ("ssh", "ssh"),
             Some("local") => ("local", "local"),
             Some("telnet") => ("telnet", "telnet"),
+            Some("serial") => ("serial", "serial"),
             Some("profile") => {
                 if !has_profile {
                     return Ok(fail_session(
@@ -675,6 +679,7 @@ impl SessionRegistry {
                 };
                 match profile.profile_type.as_str() {
                     "TELNET_TERMINAL" => ("profile", "telnet"),
+                    "SERIAL_TERMINAL" => ("profile", "serial"),
                     "SSH_TERMINAL" => ("profile", "ssh"),
                     other => {
                         return Ok(fail_session(
@@ -682,7 +687,7 @@ impl SessionRegistry {
                             format!(
                                 "target \"profile\" is not supported for profile type '{other}'"
                             ),
-                            Some("Use an SSH or Telnet profile, or target \"ssh\"/\"local\"."),
+                            Some("Use an SSH, Telnet or Serial profile, or target \"ssh\"/\"local\"/\"telnet\"/\"serial\"."),
                             &[],
                         ))
                     }
@@ -692,7 +697,7 @@ impl SessionRegistry {
                 return Ok(fail_session(
                     "TARGET_INVALID",
                     format!("Unsupported target: {other}"),
-                    Some("Use target \"ssh\", \"local\", \"telnet\", or \"profile\"."),
+                    Some("Use target \"ssh\", \"local\", \"telnet\", \"serial\", or \"profile\"."),
                     &[],
                 ))
             }
@@ -1083,6 +1088,80 @@ impl SessionRegistry {
                     meta,
                     shared: Arc::clone(&shared),
                     backend: SessionBackend::Telnet { pty },
+                })
+            }
+            "serial" => {
+                let resolved = match resolve_agent_serial_profile_config(args, ctx) {
+                    Ok(config) => config,
+                    Err(err) => {
+                        let code = err.code.clone();
+                        return Ok(classify_session_error(
+                            &code,
+                            err.message,
+                            &[("sessionId", json!(session_id)), ("target", json!(target))],
+                        ));
+                    }
+                };
+                let meta = SessionMeta {
+                    profile_id: Some(resolved.profile_id.clone()),
+                    profile_name: Some(resolved.profile_name.clone()),
+                    host: Some(resolved.path.clone()),
+                    port: None,
+                    username: None,
+                };
+                let config = SerialConfig {
+                    path: resolved.path,
+                    baud_rate: resolved.baud_rate,
+                    data_bits: resolved.data_bits,
+                    stop_bits: resolved.stop_bits,
+                    parity: resolved.parity,
+                    rtscts: resolved.rtscts,
+                    xon: resolved.xon,
+                    xoff: resolved.xoff,
+                };
+                let (ev_tx, mut ev_rx) = tokio::sync::mpsc::unbounded_channel::<SerialEvent>();
+                let pty = match SerialPty::open(config, ev_tx) {
+                    Ok(pty) => pty,
+                    Err(err) => {
+                        return Ok(classify_session_error(
+                            &err.code,
+                            err.message,
+                            &[("sessionId", json!(session_id)), ("target", json!(target))],
+                        ))
+                    }
+                };
+                let thread_shared = Arc::clone(&shared);
+                std::thread::spawn(move || {
+                    while let Some(event) = ev_rx.blocking_recv() {
+                        match event {
+                            SerialEvent::Data(data) => append_output(&thread_shared, data),
+                            SerialEvent::Disconnect { error } => {
+                                let mut st = lock_state(&thread_shared);
+                                if let Some(error) = error {
+                                    st.last_error = Some(error);
+                                }
+                                st.closed = true;
+                                if st.ended_at.is_none() {
+                                    st.ended_at = Some(now_ms());
+                                }
+                                break;
+                            }
+                        }
+                    }
+                    let mut st = lock_state(&thread_shared);
+                    if !st.closed {
+                        st.closed = true;
+                    }
+                    if st.ended_at.is_none() {
+                        st.ended_at = Some(now_ms());
+                    }
+                });
+                Arc::new(SessionEntry {
+                    id: session_id.clone(),
+                    target: target.to_string(),
+                    meta,
+                    shared: Arc::clone(&shared),
+                    backend: SessionBackend::Serial { pty },
                 })
             }
             _ => unreachable!(),

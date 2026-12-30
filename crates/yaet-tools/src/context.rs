@@ -543,6 +543,140 @@ pub fn resolve_agent_telnet_profile_config(
     resolve_telnet_profile_by_ref(reference, ctx)
 }
 
+#[derive(Debug, Clone)]
+pub struct ResolvedSerialConfig {
+    pub profile_id: String,
+    pub profile_name: String,
+    pub path: String,
+    pub baud_rate: u32,
+    pub data_bits: u8,
+    pub stop_bits: f32,
+    pub parity: String,
+    pub rtscts: bool,
+    pub xon: bool,
+    pub xoff: bool,
+}
+
+impl ResolvedSerialConfig {
+    pub fn label(&self) -> String {
+        if !self.profile_name.is_empty() {
+            self.profile_name.clone()
+        } else {
+            self.profile_id.clone()
+        }
+    }
+}
+
+fn is_serial_profile(profile: &Profile) -> bool {
+    profile
+        .profile_data
+        .get("SERIAL_TERMINAL")
+        .and_then(Value::as_object)
+        .and_then(|data| data.get("path"))
+        .and_then(Value::as_str)
+        .is_some_and(|path| !path.trim().is_empty())
+}
+
+fn numeric_field(map: &Map<String, Value>, key: &str) -> Option<f64> {
+    match map.get(key) {
+        Some(Value::Number(n)) => n.as_f64(),
+        Some(Value::String(s)) => s.trim().parse::<f64>().ok(),
+        _ => None,
+    }
+}
+
+fn numeric_u64(map: &Map<String, Value>, key: &str, fallback: u64) -> u64 {
+    numeric_field(map, key)
+        .filter(|n| n.is_finite() && *n > 0.0)
+        .map(|n| n as u64)
+        .unwrap_or(fallback)
+}
+
+fn truthy_field(map: &Map<String, Value>, key: &str) -> bool {
+    match map.get(key) {
+        Some(Value::Bool(v)) => *v,
+        Some(Value::Number(n)) => n.as_f64().is_some_and(|v| v != 0.0),
+        Some(Value::String(s)) => !s.is_empty(),
+        _ => false,
+    }
+}
+
+pub fn resolve_serial_profile_by_ref(
+    reference: &str,
+    ctx: &ToolContext,
+) -> Result<ResolvedSerialConfig, ToolError> {
+    let profiles = ctx.load_profiles()?;
+    let profile = find_profile_by_ref(reference, &profiles, false)?;
+    resolve_serial_profile(&profile)
+}
+
+fn resolve_serial_profile(profile: &Profile) -> Result<ResolvedSerialConfig, ToolError> {
+    if !is_serial_profile(profile) {
+        return Err(ToolError::new(
+            "PROFILE_NOT_SERIAL",
+            format!("Profile '{}' is not a Serial profile", profile.name),
+        ));
+    }
+    let data = profile
+        .profile_data
+        .get("SERIAL_TERMINAL")
+        .and_then(Value::as_object)
+        .ok_or_else(|| {
+            ToolError::new(
+                "PROFILE_NOT_SERIAL",
+                format!("Profile '{}' is not a Serial profile", profile.name),
+            )
+        })?;
+    let path = str_field(data, "path").ok_or_else(|| {
+        ToolError::new(
+            "PROFILE_NOT_SERIAL",
+            format!("Profile '{}' is not a Serial profile", profile.name),
+        )
+    })?;
+    let baud_rate = numeric_u64(data, "baudRate", 9600) as u32;
+    let data_bits = numeric_u64(data, "dataBits", 8).clamp(5, 8) as u8;
+    let stop_bits = numeric_field(data, "stopBits")
+        .filter(|v| *v > 0.0)
+        .unwrap_or(1.0) as f32;
+    let parity = str_field(data, "parity").unwrap_or_else(|| "none".to_string());
+    Ok(ResolvedSerialConfig {
+        profile_id: profile.id.clone(),
+        profile_name: profile.name.clone(),
+        path,
+        baud_rate,
+        data_bits,
+        stop_bits,
+        parity,
+        rtscts: truthy_field(data, "rtscts"),
+        xon: truthy_field(data, "xon"),
+        xoff: truthy_field(data, "xoff"),
+    })
+}
+
+pub fn resolve_agent_serial_profile_config(
+    args: &Value,
+    ctx: &ToolContext,
+) -> Result<ResolvedSerialConfig, ToolError> {
+    assert_profile_connection_args(args)?;
+    let profile_id = args.get("profileId").and_then(Value::as_str).unwrap_or("");
+    let profile_name = args
+        .get("profileName")
+        .and_then(Value::as_str)
+        .unwrap_or("");
+    if profile_id.is_empty() && profile_name.is_empty() {
+        return Err(ToolError::new(
+            "PROFILE_REQUIRED",
+            "Provide profileId or profileName.",
+        ));
+    }
+    let reference = if !profile_id.is_empty() {
+        profile_id
+    } else {
+        profile_name
+    };
+    resolve_serial_profile_by_ref(reference, ctx)
+}
+
 fn profile_needs_secrets(profile: &Profile) -> bool {
     ssh_data(profile)
         .map(|sh| str_field(sh, "authType").as_deref() == Some("secret"))

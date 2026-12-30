@@ -57,7 +57,7 @@ surface (21 shared tools, `yaet-surfaces` CLI); **Test** = automated coverage in
 | Detached jobs (`exec_detach` / `exec_kill` / `exec_read(pid)`) | `yaet-tools/detached.rs` | — | implemented | `tools/tests/exec_detached_tests.rs` (5) | ✅ process group kill, paged output, limits/pruning |
 | Session attach/list/send/read/close (`session_*`) | `yaet-tools/sessions.rs` | — | implemented (local + SSH + Telnet PTY; `target: "profile"` resolves SSH/Telnet by profile type) | `tools/tests/session_tests.rs` (3), `telnet_profile_tests.rs` (4), `remote_integration::session_tools_attach_ssh_pty`, `telnet_integration` (3) | ✅ buffered output, byte offsets, lastN, idle waits |
 | Telnet terminal | `yaet-connectors/telnet.rs`, `yaet-tools/context.rs` | `telnet_pty_open`, `session.open/close.terminal.telnet` bridge | `session_attach` (`target: telnet|profile`, profileId/Name) | `connectors/tests/telnet.rs` (5), `telnet_profile_tests.rs` (4), Docker `telnetd` `telnet_integration` (3) | ✅ negotiation/NAWS/TTYPE, login/password+secret, proxy (fail-closed), recording/lifecycle, 64 KiB cap |
-| Serial terminal | — | v1 UI copied | — | — | ⛔ (policy verb exists) |
+| Serial terminal | `yaet-connectors/serial.rs`, `yaet-tools/context.rs` | `serial_pty_open`, `serial_list_ports`, `session.open/close.terminal.serial` bridge | `session_attach` (`target: serial\|profile`) | `connectors/tests/serial.rs` (3), `serial_profile_tests.rs` (2) | ✅ raw bytes, baud/data/stop/parity/flow, PTY pair + profile session; port list shape matches v1 |
 | WinRM terminal | — | v1 UI copied | — | — | ⛔ (no crate, no policy verb) |
 | FTP file explorer | — | v1 UI copied | — | — | ⛔ (policy verb exists) |
 | SMB/Samba file explorer | — | v1 UI copied | — | — | ⛔ (policy verb exists) |

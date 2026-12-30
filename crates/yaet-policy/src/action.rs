@@ -285,8 +285,16 @@ pub fn entry_verb(tool: &str) -> Option<Verb> {
         | "local-file.open" => Exec,
         "ai.cancel-chat" => SessionSend,
         "acp.close" => SessionClose,
-        "session.open.custom" | "session.open.terminal.local" => SessionAttach,
-        "session.close.custom" | "session.close.terminal.local" => SessionClose,
+        "session.open.custom"
+        | "session.open.terminal.local"
+        | "session.open.terminal.telnet"
+        | "session.open.terminal.serial"
+        | "session.open.terminal.winrm" => SessionAttach,
+        "session.close.custom"
+        | "session.close.terminal.local"
+        | "session.close.terminal.telnet"
+        | "session.close.terminal.serial"
+        | "session.close.terminal.winrm" => SessionClose,
         "cli:masterkey" | "cli:known-hosts" => Privilege,
         "cli:cloud" => FilesWrite,
         "cli:doctor" => FilesRead,
@@ -411,7 +419,7 @@ fn session_target(args: &Value) -> String {
         return "profile".into();
     }
     if let Some(explicit) = explicit {
-        if explicit == "ssh" || explicit == "local" || explicit == "telnet" {
+        if matches!(explicit.as_str(), "ssh" | "local" | "telnet" | "serial") {
             return explicit;
         }
     }
