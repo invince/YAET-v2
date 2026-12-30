@@ -5,6 +5,7 @@ pub mod approval_bridge;
 pub mod file_explorer;
 pub mod support;
 pub mod tunnels;
+pub mod rdp;
 pub mod vnc;
 
 /// CLI subcommands handled by `yaet_surfaces::cli::run` instead of launching the GUI.
@@ -1209,6 +1210,16 @@ fn vnc_close(id: String, state: State<'_, vnc::VncState>) -> bool {
 }
 
 #[tauri::command]
+async fn rdp_open(app: AppHandle, id: String, host: String, port: u16, state: State<'_, rdp::RdpState>) -> Result<u16, String> {
+    rdp::open_rdp(app, &state, id, host, port).await
+}
+
+#[tauri::command]
+fn rdp_close(id: String, state: State<'_, rdp::RdpState>) -> bool {
+    rdp::close_rdp(&state, &id)
+}
+
+#[tauri::command]
 async fn file_explorer_register_samba(
     id: String,
     profile_id: String,
@@ -1587,6 +1598,7 @@ pub fn run() {
         .manage(LocalFileState::default())
         .manage(file_explorer::FileExplorerState::default())
         .manage(vnc::VncState::default())
+        .manage(rdp::RdpState::default())
         .manage(tunnels::TunnelState::default())
         .manage(std::sync::Arc::new(approval_bridge::ApprovalBridgeState::default()))
         .invoke_handler(tauri::generate_handler![
@@ -1632,6 +1644,8 @@ pub fn run() {
             file_explorer_register_samba,
             vnc_open,
             vnc_close,
+            rdp_open,
+            rdp_close,
             file_explorer_close,
             file_explorer_op,
             file_explorer_upload,
