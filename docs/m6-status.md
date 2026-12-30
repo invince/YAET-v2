@@ -16,11 +16,12 @@
 
 - VNC/RDP Docker 集成测试已补：`integration/tests/vnc_integration.rs`、`rdp_integration.rs`，compose 含 `vnc`/`rdp` 服务。
 - VNC 基准记录见 `docs/m6-benchmark.md`（代理层延迟；WebView 内 noVNC 解码/渲染未测）。
-- 仍缺：真实 WebView 的 noVNC vs Rust 解码对比基准与编码组合测试；D6 暂维持退路例外。
+- WebView 基准已补：`front/e2e/specs/remote-desktop-bench.e2e.ts`（noVNC / ironrdp-wasm 首帧、2s 刷新、5 分钟 RSS/CPU），数据见 `docs/m6-benchmark.md`。
+- 仍缺：输入往返延迟、多编码组合/动态画面帧率对比；D6 暂维持退路例外。
 - 与 D6 目标态的差异：Rust 后端不做解码，前端仍负责解码与渲染。
 
 ## 下一步验证清单
 
 1. ~~Docker 起 `x11vnc` 与 `xrdp`，补集成测试~~ — 已完成（见 `integration/tests/vnc_integration.rs`、`rdp_integration.rs`）。
-2. 建 WebView 基准：noVNC 解码/渲染首帧、输入往返延迟、5 分钟内存增量、CPU 占用、编码组合（Tight/Zlib/Hextile/Raw）。
-3. 依据基准结果决定：保留前端解码退路（维持 D6 例外）或改为 Rust 解码 + Tauri channel 推送 + canvas 绘制。
+2. ~~建 WebView 基准~~ — 已完成首帧/内存/CPU；剩余输入往返延迟与多编码组合。
+3. 依据基准结果：当前数据支持保留前端解码退路（维持 D6 例外）。

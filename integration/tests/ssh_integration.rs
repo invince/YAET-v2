@@ -239,9 +239,23 @@ async fn remote_forward_is_reachable_from_remote_host() {
     let Some((_dir, _kh, conn)) = connect().await else {
         return;
     };
+    // The remote forward delivers to the client side, so use a local listener
+    // that answers with a fixed banner instead of assuming a local service on
+    // port 22 (the container test runner has none).
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let local_port = listener.local_addr().unwrap().port();
+    let server = tokio::spawn(async move {
+        loop {
+            let Ok((mut socket, _)) = listener.accept().await else {
+                break;
+            };
+            let _ = socket.write_all(b"SSH-2.0-").await;
+            let _ = socket.shutdown().await;
+        }
+    });
     let conn = Arc::new(conn);
     let forward = conn
-        .forward_remote("127.0.0.1", 0, "127.0.0.1", 22)
+        .forward_remote("127.0.0.1", 0, "127.0.0.1", local_port)
         .await
         .unwrap();
     assert!(forward.bound_port > 0);
@@ -259,6 +273,7 @@ async fn remote_forward_is_reachable_from_remote_host() {
     assert_eq!(&out.stdout.data, b"SSH-2.0-");
     conn.cancel_remote_forward("127.0.0.1", forward.bound_port)
         .await;
+    server.abort();
 }
 
 async fn spawn_http_proxy() -> (std::net::SocketAddr, tokio::task::JoinHandle<()>) {

@@ -193,7 +193,8 @@ flowchart BT
 **仍存偏差**：
 
 1. **RDP/VNC 采用 D6 退路**：Rust 只做代理，解码渲染仍在 WebView（ironrdp-wasm / noVNC）；例外已记录，WebView 内的渲染/内存基准尚未做。
-2. **插件运行时未实现**（M7/M8）：外部插件（sidecar/WASM）仍是计划项。
+2. **RDP/VNC 的 D6 退路已用基准验证**：`front/e2e/specs/remote-desktop-bench.e2e.ts` 在真实 WebView 测得 noVNC/ironrdp-wasm 首帧 ~0.5 s、5 分钟 RSS 不变、空闲 CPU ≈0.3%；维持前端解码，见 `docs/m6-benchmark.md`。
+3. **插件运行时未实现**（M7/M8）：外部插件（sidecar/WASM）仍是计划项。
 
 ## 6. 下一步
 

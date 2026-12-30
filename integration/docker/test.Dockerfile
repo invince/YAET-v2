@@ -1,6 +1,6 @@
 # Rust integration runner: the repo is mounted read-only at /src; the target
 # directory and cargo registry live in named volumes.
-FROM rust:1.85-slim-bookworm
+FROM rust:1.97-slim-bookworm
 
 RUN apt-get update \
  && apt-get install -y --no-install-recommends pkg-config libdbus-1-dev build-essential \

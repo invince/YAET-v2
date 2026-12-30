@@ -36,21 +36,43 @@ rfb_banner_us p50=358659 p95=359516
 rfb_version_roundtrip_us p50=629 p95=61101
 ```
 
+## WebView 基准（真实 Tauri WebView，2026-12-31）
+
+`front/e2e/specs/remote-desktop-bench.e2e.ts`（WebdriverIO + tauri-driver，
+`xvfb-run`），对 Docker 里的 x11vnc / xrdp 实际连接、解码并采样 canvas 像素：
+
+```bash
+docker compose -f integration/docker-compose.yml -f integration/docker-compose.host.yml up -d --build --wait vnc rdp
+YAET_E2E_DESKTOP_CONTAINERS=1 YAET_E2E_VNC_PORT=5900 YAET_E2E_RDP_PORT=3389 \
+  xvfb-run -a npx wdio run front/e2e/wdio.conf.ts --spec front/e2e/specs/remote-desktop-bench.e2e.ts
+# 5 分钟内存/CPU 长跑（选一个桌面）：
+YAET_E2E_BENCH_LONG=1 YAET_E2E_BENCH_LONG_LABEL=vnc ...
+```
+
+实测（多次运行取代表值，Linux + Xvfb，软件渲染）：
+
+| 指标 | VNC (noVNC) | RDP (ironrdp-wasm) |
+|---|---|---|
+| 连接 → 首帧（canvas 出现非背景像素） | ≈450–560 ms | ≈450–470 ms |
+| 连接 → 证明（含 2s 复采） | ≈2.5 s | ≈2.5 s |
+| canvas 尺寸 | 1024×768 | 1150×752 |
+| 2s 内像素变化（画面在刷新） | 0（x11vnc 静态桌面） | +427 800（xrdp 会话初始化中） |
+| 进程 RSS（连接后） | ≈192 MB | ≈196 MB |
+| 5 分钟 RSS 增量 | −0.3 MB | −0.8 MB |
+| 5 分钟 CPU ticks 增量（100 Hz） | 16（≈0.3% 单核） | 14（≈0.3% 单核） |
+| 5 分钟后画面仍正常 | 是 | 是 |
+
 ## 覆盖与边界（重要）
 
-- **已测**：Rust 代理层的本地绑定、WS 握手、RFB 连接建立（banner/版本交换/ServerInit）。
-- **未测**：noVNC 在 WebView 里的解码/渲染耗时、帧率、输入延迟、5 分钟内存增量与 CPU
-  占用；这些需要真实 Tauri WebView + 桌面环境（`npm run dev` 或 e2e）测量。
-- **编码覆盖**：x11vnc 的编码/伪编码列表走的是 framing 之后的独立帧（`set_encodings`
-  交换后才完整），本测试未将其作为硬断言；前端 noVNC 的编码覆盖维持 v1 行为。
-- **RDP**：`rdp.rs` 只测了协议 DER 与代理握手（TOFU pin、目的地校验、TCP 失败 error PDU），
-  未测 IronRDP 解码帧率。
+- **已测**：Rust 代理层（绑定/WS 握手/RFB banner）与真实 WebView 内的 noVNC / ironrdp-wasm
+  解码渲染首帧、2s 刷新、5 分钟 RSS/CPU 漂移。
+- **未测**：输入往返延迟（键盘/鼠标事件到远端回显）、不同 VNC 编码组合
+  （Tight/Zlib/Hextile/Raw，x11vnc 默认自适应）以及高分辨率/高变化画面下的帧率。
+- **RDP**：已测真实 xrdp 的 X.224 + TLS + TOFU pin 与 WebView 解码首帧；未测持续视频级刷新帧率。
 
 ## D6 判定（当前）
 
-- 代理本身延迟可忽略（绑定 66 µs、握手 < 0.5 ms）。
-- 首帧 ≈ 359 ms 的耗时在 x11vnc 端初始化，属于真实 VNC 服务器行为；noVNC 侧的渲染
-  与输入延迟未实测，因此**暂不切换**回 Rust 解码方案，维持 D6 退路例外。
-- 若后续要改为 D6 目标态（Rust 解码 + canvas），需要补：真实 WebView 的 noVNC vs Rust
-  解码对比基准（首帧、输入往返、编码覆盖、5 分钟内存/CPU），以及 Docker 里的编码类型
-  强制组合（Tight/Zlib/Hextile/Raw）。
+- 代理层延迟可忽略（绑定 66 µs、握手 < 0.5 ms）；WebView 内 noVNC 与 ironrdp-wasm 首帧
+  都在 ~0.5 s 内，5 分钟无内存增长（RSS 基本不变，CPU 空闲 ≈0.3% 单核）。
+- 结论：**继续采用前端解码渲染（D6 退路）**；没有性能理由改为 Rust 解码。若以后要切
+  目标态，需要先补“输入往返延迟”和“多编码组合/动态画面帧率”两组对比数据再决定。

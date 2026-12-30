@@ -48,7 +48,9 @@ services:
     volumes:
       - fe-data:/data
     healthcheck:
-      test: ["CMD-SHELL", "nc -z 127.0.0.1 21"]
+      # Do NOT probe with nc: the debian12 image has no netcat and a bare
+      # connect/close is hard on the FTP server. PID 1 is proftpd.
+      test: ["CMD-SHELL", "grep -q proftpd /proc/1/comm"]
       interval: 2s
       timeout: 3s
       retries: 30
