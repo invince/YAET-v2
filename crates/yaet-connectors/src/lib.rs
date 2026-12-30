@@ -9,6 +9,7 @@ pub mod serial;
 pub mod smb;
 pub mod ssh;
 pub mod telnet;
+pub mod winrm;
 
 pub use ftp::{FtpConfig, FtpEntry, FtpError, FtpSession};
 pub use smb::{split_share_location, SmbConfig, SmbEntry, SmbError, SmbSession};

@@ -1234,6 +1234,52 @@ pub fn resolve_agent_samba_profile_config(args: &Value, ctx: &ToolContext) -> Re
     resolve_samba_profile_by_ref(reference, ctx)
 }
 
+#[derive(Debug, Clone)]
+pub struct ResolvedWinrmConfig {
+    pub profile_id: String,
+    pub profile_name: String,
+    pub host: String,
+    pub port: u32,
+    pub username: String,
+    pub password: String,
+    pub use_https: bool,
+}
+impl ResolvedWinrmConfig {
+    pub fn label(&self) -> String { if !self.profile_name.is_empty() { self.profile_name.clone() } else { self.profile_id.clone() } }
+}
+fn is_winrm_profile(profile: &Profile) -> bool {
+    profile.profile_data.get("WIN_RM_TERMINAL").and_then(Value::as_object)
+        .and_then(|d| d.get("host")).and_then(Value::as_str).is_some_and(|s| !s.trim().is_empty())
+}
+pub fn resolve_winrm_profile_by_ref(reference: &str, ctx: &ToolContext) -> Result<ResolvedWinrmConfig, ToolError> {
+    let profiles = ctx.load_profiles()?;
+    let profile = find_profile_by_ref(reference, &profiles, false)?;
+    resolve_winrm_profile(&profile, ctx)
+}
+fn resolve_winrm_profile(profile: &Profile, ctx: &ToolContext) -> Result<ResolvedWinrmConfig, ToolError> {
+    if !is_winrm_profile(profile) { return Err(ToolError::new("PROFILE_NOT_WINRM", format!("Profile '{}' is not a WinRM profile", profile.name))); }
+    let data = profile.profile_data.get("WIN_RM_TERMINAL").and_then(Value::as_object)
+        .ok_or_else(|| ToolError::new("PROFILE_NOT_WINRM", format!("Profile '{}' is not a WinRM profile", profile.name)))?;
+    let host = str_field(data, "host").ok_or_else(|| ToolError::new("PROFILE_NOT_WINRM", format!("Profile '{}' is not a WinRM profile", profile.name)))?;
+    let port = data.get("port").and_then(Value::as_u64).filter(|p| *p>0 && *p<=65535).map(|p| p as u32).unwrap_or(5985);
+    let use_https = matches!(data.get("useHttps"), Some(Value::Bool(true))) || port == 5986;
+    let auth_type = str_field(data, "authType").unwrap_or_else(|| "login".into());
+    let secret_id = str_field(data, "secretId");
+    let mut username = str_field(data, "login").unwrap_or_default();
+    let mut password = str_field(data, "password").unwrap_or_default();
+    if auth_type == "secret" || secret_id.is_some() {
+        if let Some(secret_id) = secret_id {
+            let secrets = ctx.load_secrets()?;
+            let secret = secrets.iter().find(|s| s.id == secret_id).ok_or_else(|| ToolError::new("SECRET_NOT_FOUND", format!("Secret not found for profile '{}'", profile.name)))?;
+            match secret.secret_type.to_lowercase().as_str() {
+                "login_password" | "password_only" => { if !secret.login.is_empty() { username = secret.login.clone(); } if !secret.password.is_empty() { password = secret.password.clone(); } }
+                _ => {}
+            }
+        }
+    }
+    Ok(ResolvedWinrmConfig { profile_id: profile.id.clone(), profile_name: profile.name.clone(), host, port, username, password, use_https })
+}
+
 fn resolve_profile_jumper(
     profile: &Profile,
     profiles: &[Profile],

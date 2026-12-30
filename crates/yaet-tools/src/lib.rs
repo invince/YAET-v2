@@ -14,8 +14,9 @@ pub use context::{
     resolve_agent_samba_profile_config, resolve_agent_serial_profile_config,
     resolve_agent_telnet_profile_config, resolve_ftp_profile_by_ref, resolve_proxy_by_id,
     resolve_samba_profile_by_ref, resolve_serial_profile_by_ref, resolve_ssh_profile_by_ref,
-    resolve_telnet_profile_by_ref, resolve_tunnel_by_id, ResolvedFtpConfig, ResolvedSambaConfig,
-    ResolvedSerialConfig, ResolvedSshConfig, ResolvedTelnetConfig, ResolvedTunnel, ToolContext,
+    resolve_telnet_profile_by_ref, resolve_tunnel_by_id, resolve_winrm_profile_by_ref,
+    ResolvedFtpConfig, ResolvedSambaConfig, ResolvedSerialConfig, ResolvedSshConfig,
+    ResolvedTelnetConfig, ResolvedTunnel, ResolvedWinrmConfig, ToolContext,
     FORBIDDEN_MANUAL_FIELDS, MANUAL_CREDENTIALS_FORBIDDEN, MANUAL_CREDENTIALS_MESSAGE,
 };
 pub use error::ToolError;
