@@ -1,3 +1,4 @@
+#![recursion_limit = "512"]
 //! Protocol tests for the ACP stdio server.
 
 use serde_json::json;

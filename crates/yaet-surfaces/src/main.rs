@@ -1,3 +1,4 @@
+#![recursion_limit = "512"]
 //! Binary entry for the headless CLI (mcp | acp | masterkey | doctor | ...).
 
 #[tokio::main]

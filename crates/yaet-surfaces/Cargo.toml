@@ -17,6 +17,7 @@ yaet-policy = { path = "../yaet-policy" }
 yaet-audit = { path = "../yaet-audit" }
 yaet-connectors = { path = "../yaet-connectors" }
 yaet-session = { path = "../yaet-session" }
+yaet-ai = { path = "../yaet-ai" }
 base64 = "0.22"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 

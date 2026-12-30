@@ -26,10 +26,11 @@ flowchart TB
             MCP["yaet-surfaces/mcp.rs<br/>stdio · 21 tools · run_tool"]
             ACP["yaet-surfaces/acp.rs<br/>stdio · run_tool"]
             CLI["yaet-surfaces/cli.rs<br/>mcp/acp/doctor/masterkey/<br/>known-hosts/profiles/replay/cloud"]
+            AIChat["yaet-surfaces/ai_chat.rs<br/>chat loop · ACP prompt bridge"]
         end
         subgraph Tauri["src-tauri (Tauri shell · thin adapter)"]
             Cmds["lib.rs · 52 commands<br/>ai_commands.rs · 8 commands"]
-            AI["ai chat loop<br/>yaet-ai provider + dispatch"]
+            AI["ai_commands.rs · thin adapter<br/>provider settings · approval · events"]
             Bridge2["approval_bridge.rs<br/>TauriApprovalChannel (policy.approval-*)"]
             Ops["yaet-ops (ops layer)<br/>file_explorer · tunnels · pty · support"]
             Direct["all commands wrapped by audit.rs<br/>run_command → run_human (ingress→result)"]
@@ -66,7 +67,8 @@ flowchart TB
     Bridge -->|"ai_* commands"| AI
     MCP --> RunTool
     ACP --> RunTool
-    AI --> RunTool
+    AI --> AIChat
+    AIChat --> RunTool
     CLI --> RunHuman
     Direct --> Ops
     Direct --> RunHuman
@@ -130,6 +132,7 @@ flowchart BT
     connectors --> surfaces
     session --> surfaces
     surfaces --> tauri
+    ai --> surfaces
     ai --> tauri
     exec --> tauri
     tools --> tauri
@@ -163,7 +166,7 @@ flowchart BT
 | 连接器载体 | 全部是 plugin（Electron 插件，后端独立子进程） | 编译进 `yaet-connectors` 的模块，同进程 | 🔁 按 D3/D4 有意更换；插件运行时未做 |
 | 文件浏览器 | plugin `createRoutes` → IPC | `yaet-ops/file_explorer`（Tauri 命令只做参数适配；审计走 IPC wrapper） | ✅ 业务已下沉到 yaet-ops |
 | RDP/VNC | 插件后端只是 WS 代理；WebView 里 ironrdp-wasm / noVNC 解码渲染 | `src-tauri/rdp.rs` / `vnc.rs` 仍是 WS 代理；前端仍用 ironrdp-wasm / noVNC | ❌ 与计划 D6（Rust 解码 + canvas）不一致，等同 v1 |
-| AI chat | `adapter/ai/`（chat + functionLoop）在 runtime 进程内 | provider 拆到 `yaet-ai`，chat loop + 工具分发在 `src-tauri/ai_commands.rs` | 🟠 逻辑在 Tauri 层，不在 surfaces |
+| AI chat | `adapter/ai/`（chat + functionLoop）在 runtime 进程内 | provider 在 `yaet-ai`，chat loop + 工具分发 + ACP prompt 桥在 `yaet-surfaces/ai_chat.rs`；`src-tauri/ai_commands.rs` 只做事件/审批适配 | ✅ 与 v1 对齐 |
 | 前端 | Angular，`window.electronAPI` | Angular 原样复制 + `tauri-bridge.ts` 兼容层 | ✅ 按 D2 |
 | 边界测试 | `runtime/boundary.spec.js` 用测试钉死 import 边界 | 没有对应守卫（crate 依赖本身保证大部分） | ❌ 见 §5 |
 
@@ -175,15 +178,14 @@ flowchart BT
 
 1. **Tauri 人类路径没有审计**。v1 用 `execution/entries/ipc.js` 统一包住 `ipcMain`，每个 IPC 写 `ingress → result`。v2 的 52 个 `#[tauri::command]` 直接调 `yaet-connectors` / `yaet-tools::resolve_*` / `yaet-core`，没有过 `run_human`，也没有入口封装。这正是 v1 `AI-Integration.md` 强调“跳过 policy 是决定，跳过 trail 不是”。`yaet-exec::run_human` 目前只有 CLI 在用。这是 v2 与 v1 架构最大的不一致。
 2. **~~`src-tauri` 是“胖 adapter”~~（已修）**：业务已下沉到 `crates/yaet-ops`（`file_explorer.rs` / `tunnels.rs` / `pty.rs` / `support.rs`），`tunnels` 通过 `TunnelSinks` 回调注入事件与 spawn，不再依赖 Tauri；`src-tauri` 的 `lib.rs` 只保留参数适配、`Channel<PtyEvent>` 转发和 service state 管理。
-3. **AI chat loop 在 src-tauri**。`ai_commands.rs` 里的 function loop 调用 `yaet_surfaces::tools::dispatch`，这本身没问题（走 run_tool），但它是 adapter 逻辑寄生在 Tauri 层，不能像 v1 那样被 CLI/headless 复用；`yaet-ai` 也只剩 provider HTTP 客户端。计划里 `yaet-ai` 是“provider、chat、工具白名单、用量统计”。
+3. **~~AI chat loop 在 src-tauri~~（已修）**：function loop、消息规范化、context 文件读取、ACP in-process prompt 桥都移到 `crates/yaet-surfaces/src/ai_chat.rs`，`src-tauri/ai_commands.rs` 只保留 provider 设置解析、Tauri approval channel、事件发射和审计包装。
 4. **RDP/VNC = v1 方案**，不是 D6。`src-tauri/rdp.rs` 是 RDCleanPath 代理 + 前端 ironrdp-wasm；`vnc.rs` 是 WS 代理 + noVNC。如果 M6 决定走 D6 退路，要补一个文档记录例外（目前没有），否则就还没实现 D6。
 5. **没有边界守卫测试**。v1 用 `boundary.spec.js` 禁止 adapter 引 audit、runtime 引 electron。v2 靠 crate 依赖天然隔离了大半，但 `yaet-tools` 不该依赖 `yaet-policy` 这条目前是满足的；可以加一个测试检查 `src-tauri` 不是唯一生命周期入口，或者至少加一个“命令层必须经 run_human”的检查清单/测试。
-6. **`front/` 有两个源码目录**（`front/src` 和 `front/src.v1port`，内容有差异），`angular.json` 只指向 `src`。残留的旧副本容易误导。
+6. **~~`front/` 有两个源码目录~~（已修）**：已删除未使用的 `front/src.v1port`（`angular.json` 只指向 `src`）。
 
 ## 6. 建议的最小收敛步骤
 
 1. 给 Tauri 命令层加人类路径审计：仿 v1 `execution/entries/ipc.js`，一个宏/函数包住 `#[tauri::command]`，未分类命令默认拒绝或至少 `ingress → result`。优先给会改配置/凭据/远端状态的命令（`config_save`、`masterkey_*`、`known_hosts_*`、`tunnels_*`、`file_explorer_*`）。
 2. 把 `file_explorer.rs` / `tunnels.rs` / `*_pty_open` 的业务部分搬到 `yaet-tools` 或新 `yaet-ops` crate，命令层变薄。
 3. AI chat loop 搬到 `yaet-surfaces`（或 `yaet-ai`），`src-tauri/ai_commands.rs` 只做 Tauri 事件桥 + approval channel。
-4. 清理 `front/src.v1port`，或明确它是参考快照并在 README 标注。
 5. 写一份 M6 状态说明：RDP/VNC 现在走的是 v1 退路（前端解码渲染），记录 D6 例外或排期做 Rust 解码。

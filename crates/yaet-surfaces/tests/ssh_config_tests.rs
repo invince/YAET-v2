@@ -1,3 +1,4 @@
+#![recursion_limit = "512"]
 //! Unit tests for the OpenSSH config import/export helpers.
 
 use serde_json::json;

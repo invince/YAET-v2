@@ -5,6 +5,7 @@
 //! GUI. No Node/Electron dependencies.
 
 pub mod acp;
+pub mod ai_chat;
 pub mod cli;
 pub mod mcp;
 pub mod profiles_import;

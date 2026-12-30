@@ -1,3 +1,4 @@
+#![recursion_limit = "512"]
 //! Protocol tests for the MCP stdio server (request handling over the shared
 //! Rust runtime).
 
