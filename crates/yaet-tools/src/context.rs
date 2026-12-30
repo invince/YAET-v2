@@ -1007,6 +1007,155 @@ pub fn resolve_tunnel_by_id(
     })
 }
 
+#[derive(Debug, Clone)]
+pub struct ResolvedFtpConfig {
+    pub profile_id: String,
+    pub profile_name: String,
+    pub host: String,
+    pub port: u32,
+    pub username: String,
+    pub password: String,
+    pub secured: bool,
+}
+
+impl ResolvedFtpConfig {
+    pub fn label(&self) -> String {
+        if !self.profile_name.is_empty() {
+            self.profile_name.clone()
+        } else {
+            self.profile_id.clone()
+        }
+    }
+}
+
+fn is_ftp_profile(profile: &Profile) -> bool {
+    profile
+        .profile_data
+        .get("FTP_FILE_EXPLORER")
+        .and_then(Value::as_object)
+        .and_then(|data| data.get("host"))
+        .and_then(Value::as_str)
+        .is_some_and(|host| !host.trim().is_empty())
+}
+
+pub fn resolve_ftp_profile_by_ref(
+    reference: &str,
+    ctx: &ToolContext,
+) -> Result<ResolvedFtpConfig, ToolError> {
+    let profiles = ctx.load_profiles()?;
+    let profile = find_profile_by_ref(reference, &profiles, false)?;
+    resolve_ftp_profile(&profile, ctx)
+}
+
+fn resolve_ftp_profile(profile: &Profile, ctx: &ToolContext) -> Result<ResolvedFtpConfig, ToolError> {
+    if !is_ftp_profile(profile) {
+        return Err(ToolError::new(
+            "PROFILE_NOT_FTP",
+            format!("Profile '{}' is not an FTP profile", profile.name),
+        ));
+    }
+    let data = profile
+        .profile_data
+        .get("FTP_FILE_EXPLORER")
+        .and_then(Value::as_object)
+        .ok_or_else(|| {
+            ToolError::new(
+                "PROFILE_NOT_FTP",
+                format!("Profile '{}' is not an FTP profile", profile.name),
+            )
+        })?;
+    let host = str_field(data, "host").ok_or_else(|| {
+        ToolError::new(
+            "PROFILE_NOT_FTP",
+            format!("Profile '{}' is not an FTP profile", profile.name),
+        )
+    })?;
+    let port = data
+        .get("port")
+        .and_then(Value::as_u64)
+        .filter(|p| *p > 0 && *p <= 65535)
+        .map(|p| p as u32)
+        .unwrap_or(21);
+    let secured = match data.get("secured") {
+        Some(Value::Bool(v)) => *v,
+        Some(Value::String(s)) => s.eq_ignore_ascii_case("true") || s == "1",
+        Some(Value::Number(n)) => n.as_i64().unwrap_or(0) != 0,
+        _ => false,
+    };
+
+    let auth_type = str_field(data, "authType").unwrap_or_else(|| "login".into());
+    let secret_id = str_field(data, "secretId");
+    let mut username = "anonymous".to_string();
+    let mut password = "anonymous@".to_string();
+
+    if auth_type == "secret" || secret_id.is_some() {
+        if let Some(secret_id) = secret_id {
+            let secrets = ctx.load_secrets()?;
+            let secret = secrets.iter().find(|s| s.id == secret_id).ok_or_else(|| {
+                ToolError::new(
+                    "SECRET_NOT_FOUND",
+                    format!("Secret not found for profile '{}'", profile.name),
+                )
+            })?;
+            let secret_type = secret.secret_type.to_lowercase();
+            match secret_type.as_str() {
+                "login_password" | "password_only" => {
+                    if !secret.login.is_empty() {
+                        username = secret.login.clone();
+                    }
+                    if !secret.password.is_empty() {
+                        password = secret.password.clone();
+                    } else if !secret.passphrase.is_empty() {
+                        password = secret.passphrase.clone();
+                    }
+                }
+                _ => {}
+            }
+        }
+    } else {
+        if let Some(login) = str_field(data, "login") {
+            username = login;
+        }
+        if let Some(pw) = str_field(data, "password") {
+            password = pw;
+        }
+    }
+
+    Ok(ResolvedFtpConfig {
+        profile_id: profile.id.clone(),
+        profile_name: profile.name.clone(),
+        host,
+        port,
+        username,
+        password,
+        secured,
+    })
+}
+
+pub fn resolve_agent_ftp_profile_config(
+    args: &Value,
+    ctx: &ToolContext,
+) -> Result<ResolvedFtpConfig, ToolError> {
+    assert_profile_connection_args(args)?;
+    let profile_id = args.get("profileId").and_then(Value::as_str).unwrap_or("");
+    let profile_name = args
+        .get("profileName")
+        .and_then(Value::as_str)
+        .unwrap_or("");
+    if profile_id.is_empty() && profile_name.is_empty() {
+        return Err(ToolError::new(
+            "PROFILE_REQUIRED",
+            "Provide profileId or profileName.",
+        ));
+    }
+    let reference = if !profile_id.is_empty() {
+        profile_id
+    } else {
+        profile_name
+    };
+    resolve_ftp_profile_by_ref(reference, ctx)
+}
+
 fn resolve_profile_jumper(
     profile: &Profile,
     profiles: &[Profile],

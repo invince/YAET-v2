@@ -802,6 +802,13 @@ async function compatInvoke(channel: string, data?: unknown): Promise<unknown> {
       hostKeyPrompts.delete(id);
       return null;
     }
+    case 'session.fe.ftp.register': {
+      const id = String(payload?.id ?? '');
+      const profileId = String(payload?.profileId ?? '');
+      if (!id || !profileId) throw new Error('FTP file explorer registration requires id and profileId');
+      await invoke('file_explorer_register_ftp', { id, profileId });
+      return null;
+    }
     case 'file-explorer.op':
       return await invoke('file_explorer_op', {
         id: String(payload?.id ?? ''),

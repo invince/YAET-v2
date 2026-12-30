@@ -55,7 +55,7 @@ export class ElectronFileExplorerService extends AbstractElectronService {
   }
 
 
-  async registerFtpSession(id: string, ftpProfile: FTPProfile, proxyId?: string) {
+  async registerFtpSession(id: string, ftpProfile: FTPProfile, proxyId?: string, profileId?: string) {
     if (!id || !ftpProfile) {
       this.log({ level: 'error', message: "Invalid configuration" });
       return;
@@ -69,7 +69,7 @@ export class ElectronFileExplorerService extends AbstractElectronService {
     if (!resolveSecretToConfig(ftpConfig, ftpProfile, this.secretStorage, m => this.log(m), {username: 'user'})) {
       return;
     }
-    await this.ipc.invoke(SESSION_FTP_REGISTER, { id: id, config: ftpConfig, proxyId: proxyId });
+    await this.ipc.invoke(SESSION_FTP_REGISTER, { id: id, config: ftpConfig, proxyId: proxyId, profileId: profileId || null });
   }
 
 

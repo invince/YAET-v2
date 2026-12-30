@@ -39,6 +39,21 @@ services:
       retries: 30
       start_period: 3s
 
+  ftp:
+    build:
+      context: ./docker
+      dockerfile: ftp.Dockerfile
+    image: yaet-v2-integration-ftp:debian12
+    hostname: ftp
+    volumes:
+      - fe-data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 21"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+      start_period: 3s
+
   test:
     build:
       context: ..
@@ -49,6 +64,8 @@ services:
       sshd:
         condition: service_healthy
       telnetd:
+        condition: service_healthy
+      ftp:
         condition: service_healthy
     volumes:
       - ..:/src:ro
@@ -72,13 +89,18 @@ services:
       - YAET_IT_TELNET_PORT=23
       - YAET_IT_TELNET_USER=tester
       - YAET_IT_TELNET_PASSWORD=tester
+      - YAET_IT_FTP_HOST=ftp
+      - YAET_IT_FTP_PORT=21
+      - YAET_IT_FTP_USER=tester
+      - YAET_IT_FTP_PASSWORD=tester
     command:
       - sh
       - -c
       - |
         cargo test --locked -p yaet-integration-tests --test ssh_integration -- --test-threads=1 &&
         cargo test --locked -p yaet-integration-tests --test remote_integration -- --test-threads=1 &&
-        cargo test --locked -p yaet-integration-tests --test telnet_integration -- --test-threads=1
+        cargo test --locked -p yaet-integration-tests --test telnet_integration -- --test-threads=1 &&
+        cargo test --locked -p yaet-integration-tests --test ftp_integration -- --test-threads=1
 
 volumes:
   ssh-keys:

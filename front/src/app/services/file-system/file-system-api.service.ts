@@ -47,12 +47,12 @@ export class FileSystemApiService {
   private parseRemoteUrl(url: string): { kind: 'file' | 'upload' | 'download' | 'open'; id: string } | null {
     if (!url.startsWith(NODE_EXPRESS_API_ROOT)) return null;
     const rest = url.slice(NODE_EXPRESS_API_ROOT.length);
-    const match = rest.match(/^\/v1\/(?:scp|sftp)\/(upload|download|open)\/([^/?#]+)$/);
+    const match = rest.match(/^\/v1\/(?:scp|sftp|ftp|samba)\/(upload|download|open)\/([^/?#]+)$/);
     if (match) {
       const kind = match[1] as 'upload' | 'download' | 'open';
       return { kind, id: decodeURIComponent(match[2]) };
     }
-    const plain = rest.match(/^\/v1\/(?:scp|sftp)\/([^/?#]+)$/);
+    const plain = rest.match(/^\/v1\/(?:scp|sftp|ftp|samba)\/([^/?#]+)$/);
     if (plain) return { kind: 'file', id: decodeURIComponent(plain[1]) };
     return null;
   }

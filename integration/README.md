@@ -1,8 +1,8 @@
 # Integration tests — real servers in Docker
 
 Integration tests prove the Rust connectors against **real servers**, never
-against fakes. OpenSSH and busybox `telnetd` are wired up so far (M3/M5); later
-milestones add FTP/Samba/VNC/RDP services here as their connectors land.
+against fakes. OpenSSH, busybox `telnetd`, and ProFTPD (FTP) are wired up so far (M3/M5); later
+milestones add Samba/VNC/RDP services here as their connectors land.
 
 ## Layers
 
@@ -32,8 +32,9 @@ npm run test:integration:down
 
 Host mode uses `/tmp/yaet-v2-it-host/{keys,authkeys}` bind mounts and passes
 `YAET_IT_SSH_HOST=127.0.0.1 YAET_IT_SSH_PORT=2223 YAET_IT_SSH_USER=tester
-YAET_IT_SSH_PASSWORD=tester` and `YAET_IT_TELNET_HOST=127.0.0.1 YAET_IT_TELNET_PORT=2323
-YAET_IT_TELNET_USER=tester YAET_IT_TELNET_PASSWORD=tester`.
+YAET_IT_SSH_PASSWORD=tester`, `YAET_IT_TELNET_HOST=127.0.0.1 YAET_IT_TELNET_PORT=2323
+YAET_IT_TELNET_USER=tester YAET_IT_TELNET_PASSWORD=tester`, and `YAET_IT_FTP_HOST=127.0.0.1
+YAET_IT_FTP_PORT=2121 YAET_IT_FTP_USER=tester YAET_IT_FTP_PASSWORD=tester`.
 
 ## Rules
 

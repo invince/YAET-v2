@@ -30,6 +30,16 @@ pub enum ToolKind {
     SessionClose,
     SessionList,
     YaetKnownHosts,
+    FtpListFiles,
+    FtpReadFile,
+    FtpWriteFile,
+    FtpDeleteFiles,
+    FtpRenameFile,
+    FtpCopyFiles,
+    FtpMoveFiles,
+    FtpCreateFolder,
+    FtpDownloadFile,
+    FtpSearchFiles,
 }
 
 #[derive(Debug, Clone)]
@@ -431,6 +441,66 @@ pub fn shared_tool_definitions() -> Vec<Tool> {
             ),
             kind: ToolKind::YaetKnownHosts,
         },
+        Tool {
+            name: "ftp_list_files",
+            description: "List files in a remote directory via FTP/FTPS. Use profileId/profileName from yaet_profiles.",
+            input_schema: object_schema(json!({ "path": { "type": "string", "description": "Remote directory path (default: /)", "default": "/" } }), &[], None),
+            kind: ToolKind::FtpListFiles,
+        },
+        Tool {
+            name: "ftp_read_file",
+            description: "Read a remote file via FTP/FTPS.",
+            input_schema: object_schema(json!({ "path": { "type": "string", "description": "Remote file path" }, "maxBytes": { "type": "number", "description": "Max bytes to return (default 256 KiB)" } }), &["path"], None),
+            kind: ToolKind::FtpReadFile,
+        },
+        Tool {
+            name: "ftp_write_file",
+            description: "Write content to a remote file via FTP/FTPS.",
+            input_schema: object_schema(json!({ "path": { "type": "string" }, "content": { "type": "string" }, "overwrite": { "type": "boolean", "default": true } }), &["path", "content"], None),
+            kind: ToolKind::FtpWriteFile,
+        },
+        Tool {
+            name: "ftp_delete_files",
+            description: "Delete remote files/folders via FTP/FTPS.",
+            input_schema: object_schema(json!({ "path": { "type": "string", "description": "Parent directory path" }, "items": { "type": "array", "items": { "type": "object" }, "description": "Items with name and type (file|folder)" } }), &["path", "items"], None),
+            kind: ToolKind::FtpDeleteFiles,
+        },
+        Tool {
+            name: "ftp_rename_file",
+            description: "Rename a remote file/folder via FTP/FTPS.",
+            input_schema: object_schema(json!({ "path": { "type": "string", "description": "Parent directory path" }, "name": { "type": "string" }, "newName": { "type": "string" } }), &["path", "name", "newName"], None),
+            kind: ToolKind::FtpRenameFile,
+        },
+        Tool {
+            name: "ftp_copy_files",
+            description: "Copy remote files via FTP/FTPS (download then upload).",
+            input_schema: object_schema(json!({ "path": { "type": "string", "description": "Source directory" }, "names": { "type": "array", "items": { "type": "string" } }, "targetPath": { "type": "string" } }), &["path", "names", "targetPath"], None),
+            kind: ToolKind::FtpCopyFiles,
+        },
+        Tool {
+            name: "ftp_move_files",
+            description: "Move remote files via FTP/FTPS.",
+            input_schema: object_schema(json!({ "path": { "type": "string", "description": "Source directory" }, "names": { "type": "array", "items": { "type": "string" } }, "targetPath": { "type": "string" } }), &["path", "names", "targetPath"], None),
+            kind: ToolKind::FtpMoveFiles,
+        },
+        Tool {
+            name: "ftp_create_folder",
+            description: "Create a remote folder via FTP/FTPS.",
+            input_schema: object_schema(json!({ "path": { "type": "string", "description": "Parent directory path" }, "name": { "type": "string" } }), &["path", "name"], None),
+            kind: ToolKind::FtpCreateFolder,
+        },
+        Tool {
+            name: "ftp_download_file",
+            description: "Download a remote file via FTP/FTPS (returns base64).",
+            input_schema: object_schema(json!({ "path": { "type": "string" } }), &["path"], None),
+            kind: ToolKind::FtpDownloadFile,
+        },
+        Tool {
+            name: "ftp_search_files",
+            description: "Search files in a remote FTP/FTPS directory (wildcard * supported).",
+            input_schema: object_schema(json!({ "path": { "type": "string", "default": "/" }, "searchString": { "type": "string" }, "caseSensitive": { "type": "boolean", "default": false }, "showHiddenItems": { "type": "boolean", "default": false } }), &["path", "searchString"], None),
+            kind: ToolKind::FtpSearchFiles,
+        },
     ]
 }
 
@@ -479,6 +549,16 @@ async fn dispatch(kind: ToolKind, ctx: &ToolContext, args: Value) -> Result<Valu
         ToolKind::SessionSend => crate::sessions::global().send(ctx, &args).await,
         ToolKind::SessionRead => crate::sessions::global().read(ctx, &args).await,
         ToolKind::SessionClose => crate::sessions::global().close(ctx, &args).await,
+        ToolKind::FtpListFiles => crate::ftp::ftp_list_files(ctx, &args).await,
+        ToolKind::FtpReadFile => crate::ftp::ftp_read_file(ctx, &args).await,
+        ToolKind::FtpWriteFile => crate::ftp::ftp_write_file(ctx, &args).await,
+        ToolKind::FtpDeleteFiles => crate::ftp::ftp_delete_files(ctx, &args).await,
+        ToolKind::FtpRenameFile => crate::ftp::ftp_rename_file(ctx, &args).await,
+        ToolKind::FtpCopyFiles => crate::ftp::ftp_copy_files(ctx, &args).await,
+        ToolKind::FtpMoveFiles => crate::ftp::ftp_move_files(ctx, &args).await,
+        ToolKind::FtpCreateFolder => crate::ftp::ftp_create_folder(ctx, &args).await,
+        ToolKind::FtpDownloadFile => crate::ftp::ftp_download_file(ctx, &args).await,
+        ToolKind::FtpSearchFiles => crate::ftp::ftp_search_files(ctx, &args).await,
     }
 }
 

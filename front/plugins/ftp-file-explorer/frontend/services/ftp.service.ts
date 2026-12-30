@@ -26,8 +26,8 @@ export class FtpService {
     };
   }
 
-  async connect(id: string, ftpProfile: FTPProfile) {
-    return this.electron.registerFtpSession(id, ftpProfile);
+  async connect(id: string, ftpProfile: FTPProfile, profileId?: string) {
+    return this.electron.registerFtpSession(id, ftpProfile, undefined, profileId);
   }
 
 }

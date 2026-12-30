@@ -9,8 +9,13 @@ portable-pty = "0.9"
 base64 = "0.22"
 russh = "0.67"
 russh-sftp = "4"
+rustls = { version = "0.23", default-features = false, features = ["ring", "logging", "std", "tls12"] }
+rustls-pki-types = "1"
 serial2 = { version = "0.2", features = ["unix"] }
+suppaftp = { version = "13", default-features = false, features = ["tokio", "tokio-rustls-ring"] }
 thiserror = "2"
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "logging", "tls12"] }
+webpki-roots = "1"
 yaet-core = { path = "../yaet-core" }
 tokio = { version = "1", features = ["io-util", "macros", "net", "rt", "sync", "time"] }
 
