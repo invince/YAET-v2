@@ -100,7 +100,7 @@ export class ElectronFileExplorerService extends AbstractElectronService {
     });
   }
 
-  async registerSambaSession(id: string, sambaProfile: SambaProfile, proxyId?: string) {
+  async registerSambaSession(id: string, sambaProfile: SambaProfile, proxyId?: string, profileId?: string) {
     if (!id || !sambaProfile) {
       this.log({ level: 'error', message: "Invalid configuration" });
       return;
@@ -114,6 +114,6 @@ export class ElectronFileExplorerService extends AbstractElectronService {
     if (!resolveSecretToConfig(sambaConfig, sambaProfile, this.secretStorage, m => this.log(m))) {
       return;
     }
-    await this.ipc.invoke(SESSION_SAMBA_REGISTER, { id: id, config: sambaConfig, proxyId: proxyId });
+    await this.ipc.invoke(SESSION_SAMBA_REGISTER, { id: id, config: sambaConfig, proxyId: proxyId, profileId: profileId || null });
   }
 }

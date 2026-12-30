@@ -26,8 +26,8 @@ export class SambaService {
     };
   }
 
-  async connect(id: string, sambaProfile: SambaProfile) {
-    return this.electron.registerSambaSession(id, sambaProfile);
+  async connect(id: string, sambaProfile: SambaProfile, profileId?: string) {
+    return this.electron.registerSambaSession(id, sambaProfile, undefined, profileId);
   }
 
 }

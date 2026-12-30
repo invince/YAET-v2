@@ -55,16 +55,16 @@ fn ssh_profile(id: &str, name: &str, host: &str) -> Value {
 #[test]
 fn shared_tool_table_has_profile_only_schemas() {
     let tools = shared_tool_definitions();
-    assert_eq!(tools.len(), 31);
+    assert_eq!(tools.len(), 41);
     let names: std::collections::HashSet<&str> = tools.iter().map(|t| t.name).collect();
-    assert_eq!(names.len(), 31, "duplicate tool names");
+    assert_eq!(names.len(), 41, "duplicate tool names");
     assert!(names.contains("local_execute"));
     assert!(names.contains("yaet_profiles"));
     assert!(names.contains("yaet_known_hosts"));
     assert!(names.contains("ssh_sudo_execute"));
     assert!(names.contains("scp_chmod"));
     assert!(names.contains("ftp_list_files"));
-    assert!(names.contains("ftp_read_file"));
+    assert!(names.contains("samba_list_files"));
 
     let mut offenders = Vec::new();
     for tool in &tools {
@@ -88,17 +88,19 @@ fn shared_tool_table_has_profile_only_schemas() {
             t.name.starts_with("ssh_")
                 || t.name.starts_with("scp_")
                 || t.name.starts_with("ftp_")
+                || t.name.starts_with("samba_")
                 || t.name == "session_attach"
         })
         .count();
     assert!(
-        profile_driven >= 21,
+        profile_driven >= 31,
         "only {profile_driven} profile-driven tools"
     );
     for tool in &tools {
         if tool.name.starts_with("ssh_")
             || tool.name.starts_with("scp_")
             || tool.name.starts_with("ftp_")
+            || tool.name.starts_with("samba_")
             || tool.name == "session_attach"
             || tool.name == "yaet_known_hosts"
         {

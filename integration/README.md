@@ -1,8 +1,8 @@
 # Integration tests — real servers in Docker
 
 Integration tests prove the Rust connectors against **real servers**, never
-against fakes. OpenSSH, busybox `telnetd`, and ProFTPD (FTP) are wired up so far (M3/M5); later
-milestones add Samba/VNC/RDP services here as their connectors land.
+against fakes. OpenSSH, busybox `telnetd`, ProFTPD (FTP), and Samba are wired up so far (M3/M5); later
+milestones add VNC/RDP services here as their connectors land.
 
 ## Layers
 

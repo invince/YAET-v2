@@ -40,6 +40,16 @@ pub enum ToolKind {
     FtpCreateFolder,
     FtpDownloadFile,
     FtpSearchFiles,
+    SambaListFiles,
+    SambaReadFile,
+    SambaWriteFile,
+    SambaDeleteFiles,
+    SambaRenameFile,
+    SambaCopyFiles,
+    SambaMoveFiles,
+    SambaCreateFolder,
+    SambaDownloadFile,
+    SambaSearchFiles,
 }
 
 #[derive(Debug, Clone)]
@@ -501,6 +511,16 @@ pub fn shared_tool_definitions() -> Vec<Tool> {
             input_schema: object_schema(json!({ "path": { "type": "string", "default": "/" }, "searchString": { "type": "string" }, "caseSensitive": { "type": "boolean", "default": false }, "showHiddenItems": { "type": "boolean", "default": false } }), &["path", "searchString"], None),
             kind: ToolKind::FtpSearchFiles,
         },
+        Tool { name: "samba_list_files", description: "List files in a remote Samba/SMB share. Use profileId/profileName.", input_schema: object_schema(json!({ "path": { "type": "string", "default": "" } }), &[], None), kind: ToolKind::SambaListFiles },
+        Tool { name: "samba_read_file", description: "Read a remote file from a Samba/SMB share.", input_schema: object_schema(json!({ "path": { "type": "string" }, "maxBytes": { "type": "number" } }), &["path"], None), kind: ToolKind::SambaReadFile },
+        Tool { name: "samba_write_file", description: "Write content to a remote Samba/SMB file.", input_schema: object_schema(json!({ "path": { "type": "string" }, "content": { "type": "string" }, "overwrite": { "type": "boolean", "default": true } }), &["path", "content"], None), kind: ToolKind::SambaWriteFile },
+        Tool { name: "samba_delete_files", description: "Delete files/folders on a Samba/SMB share.", input_schema: object_schema(json!({ "path": { "type": "string" }, "items": { "type": "array", "items": { "type": "object" } } }), &["path", "items"], None), kind: ToolKind::SambaDeleteFiles },
+        Tool { name: "samba_rename_file", description: "Rename a file/folder on a Samba/SMB share.", input_schema: object_schema(json!({ "path": { "type": "string" }, "name": { "type": "string" }, "newName": { "type": "string" } }), &["path", "name", "newName"], None), kind: ToolKind::SambaRenameFile },
+        Tool { name: "samba_copy_files", description: "Copy files/folders on a Samba/SMB share.", input_schema: object_schema(json!({ "path": { "type": "string" }, "names": { "type": "array", "items": { "type": "string" } }, "targetPath": { "type": "string" } }), &["path", "names", "targetPath"], None), kind: ToolKind::SambaCopyFiles },
+        Tool { name: "samba_move_files", description: "Move files/folders on a Samba/SMB share.", input_schema: object_schema(json!({ "path": { "type": "string" }, "names": { "type": "array", "items": { "type": "string" } }, "targetPath": { "type": "string" } }), &["path", "names", "targetPath"], None), kind: ToolKind::SambaMoveFiles },
+        Tool { name: "samba_create_folder", description: "Create a folder on a Samba/SMB share.", input_schema: object_schema(json!({ "path": { "type": "string" }, "name": { "type": "string" } }), &["path", "name"], None), kind: ToolKind::SambaCreateFolder },
+        Tool { name: "samba_download_file", description: "Download a file from a Samba/SMB share (base64).", input_schema: object_schema(json!({ "path": { "type": "string" } }), &["path"], None), kind: ToolKind::SambaDownloadFile },
+        Tool { name: "samba_search_files", description: "Search files in a Samba/SMB share (wildcard * supported).", input_schema: object_schema(json!({ "path": { "type": "string", "default": "" }, "searchString": { "type": "string" }, "caseSensitive": { "type": "boolean", "default": false }, "showHiddenItems": { "type": "boolean", "default": false } }), &["path", "searchString"], None), kind: ToolKind::SambaSearchFiles },
     ]
 }
 
@@ -559,6 +579,16 @@ async fn dispatch(kind: ToolKind, ctx: &ToolContext, args: Value) -> Result<Valu
         ToolKind::FtpCreateFolder => crate::ftp::ftp_create_folder(ctx, &args).await,
         ToolKind::FtpDownloadFile => crate::ftp::ftp_download_file(ctx, &args).await,
         ToolKind::FtpSearchFiles => crate::ftp::ftp_search_files(ctx, &args).await,
+        ToolKind::SambaListFiles => crate::samba::samba_list_files(ctx, &args).await,
+        ToolKind::SambaReadFile => crate::samba::samba_read_file(ctx, &args).await,
+        ToolKind::SambaWriteFile => crate::samba::samba_write_file(ctx, &args).await,
+        ToolKind::SambaDeleteFiles => crate::samba::samba_delete_files(ctx, &args).await,
+        ToolKind::SambaRenameFile => crate::samba::samba_rename_file(ctx, &args).await,
+        ToolKind::SambaCopyFiles => crate::samba::samba_copy_files(ctx, &args).await,
+        ToolKind::SambaMoveFiles => crate::samba::samba_move_files(ctx, &args).await,
+        ToolKind::SambaCreateFolder => crate::samba::samba_create_folder(ctx, &args).await,
+        ToolKind::SambaDownloadFile => crate::samba::samba_download_file(ctx, &args).await,
+        ToolKind::SambaSearchFiles => crate::samba::samba_search_files(ctx, &args).await,
     }
 }
 

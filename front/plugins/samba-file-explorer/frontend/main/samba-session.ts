@@ -20,7 +20,7 @@ export class SambaSession extends Session {
   override async open(): Promise<void> {
     // The first list request must not race the backend registration: wait for
     // session.fe.<proto>.register before the file list is rendered (#321).
-    await this.sambaService.connect(this.id, this.profile.getProfile('SAMBA_FILE_EXPLORER'));
+    await this.sambaService.connect(this.id, this.profile.getProfile('SAMBA_FILE_EXPLORER'), this.profile?.id);
     super.open();
   }
 

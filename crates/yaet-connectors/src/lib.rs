@@ -6,10 +6,12 @@ pub use pool::{retryable_error, run_pooled, SshLease, SshPool, SshPoolStats};
 
 pub mod ftp;
 pub mod serial;
+pub mod smb;
 pub mod ssh;
 pub mod telnet;
 
 pub use ftp::{FtpConfig, FtpEntry, FtpError, FtpSession};
+pub use smb::{split_share_location, SmbConfig, SmbEntry, SmbError, SmbSession};
 pub use serial::{list_ports as list_serial_ports, SerialConfig, SerialError, SerialEvent, SerialPortInfo, SerialPty};
 pub use telnet::{TelnetConfig, TelnetError, TelnetEvent, TelnetPty};
 

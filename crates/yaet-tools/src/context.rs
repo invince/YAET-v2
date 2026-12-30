@@ -1156,6 +1156,84 @@ pub fn resolve_agent_ftp_profile_config(
     resolve_ftp_profile_by_ref(reference, ctx)
 }
 
+#[derive(Debug, Clone)]
+pub struct ResolvedSambaConfig {
+    pub profile_id: String,
+    pub profile_name: String,
+    pub host: String,
+    pub port: u32,
+    pub share: String,
+    pub username: String,
+    pub password: String,
+    pub domain: String,
+}
+
+impl ResolvedSambaConfig {
+    pub fn label(&self) -> String {
+        if !self.profile_name.is_empty() { self.profile_name.clone() } else { self.profile_id.clone() }
+    }
+}
+
+fn is_samba_profile(profile: &Profile) -> bool {
+    profile.profile_data.get("SAMBA_FILE_EXPLORER").and_then(Value::as_object)
+        .and_then(|d| d.get("share")).and_then(Value::as_str)
+        .is_some_and(|s| !s.trim().is_empty())
+}
+
+pub fn resolve_samba_profile_by_ref(reference: &str, ctx: &ToolContext) -> Result<ResolvedSambaConfig, ToolError> {
+    let profiles = ctx.load_profiles()?;
+    let profile = find_profile_by_ref(reference, &profiles, false)?;
+    resolve_samba_profile(&profile, ctx)
+}
+
+fn resolve_samba_profile(profile: &Profile, ctx: &ToolContext) -> Result<ResolvedSambaConfig, ToolError> {
+    if !is_samba_profile(profile) {
+        return Err(ToolError::new("PROFILE_NOT_SAMBA", format!("Profile '{}' is not a Samba profile", profile.name)));
+    }
+    let data = profile.profile_data.get("SAMBA_FILE_EXPLORER").and_then(Value::as_object)
+        .ok_or_else(|| ToolError::new("PROFILE_NOT_SAMBA", format!("Profile '{}' is not a Samba profile", profile.name)))?;
+    let share_raw = str_field(data, "share").unwrap_or_default();
+    let (host, share, _rest) = yaet_connectors::split_share_location(&share_raw);
+    if host.is_empty() || share.is_empty() {
+        return Err(ToolError::new("PROFILE_NOT_SAMBA", format!("Profile '{}' has invalid Samba share location", profile.name)));
+    }
+    let port = data.get("port").and_then(Value::as_u64).filter(|p| *p > 0 && *p <= 65535).map(|p| p as u32).unwrap_or(445);
+    let domain = str_field(data, "domain").unwrap_or_else(|| "WORKGROUP".into());
+    let auth_type = str_field(data, "authType").unwrap_or_else(|| "login".into());
+    let secret_id = str_field(data, "secretId");
+    let mut username = String::new();
+    let mut password = String::new();
+    if auth_type == "secret" || secret_id.is_some() {
+        if let Some(secret_id) = secret_id {
+            let secrets = ctx.load_secrets()?;
+            let secret = secrets.iter().find(|s| s.id == secret_id).ok_or_else(|| ToolError::new("SECRET_NOT_FOUND", format!("Secret not found for profile '{}'", profile.name)))?;
+            match secret.secret_type.to_lowercase().as_str() {
+                "login_password" | "password_only" => {
+                    if !secret.login.is_empty() { username = secret.login.clone(); }
+                    if !secret.password.is_empty() { password = secret.password.clone(); }
+                }
+                _ => {}
+            }
+        }
+    } else {
+        username = str_field(data, "login").unwrap_or_default();
+        password = str_field(data, "password").unwrap_or_default();
+    }
+    if username.is_empty() { username = "guest".into(); }
+    Ok(ResolvedSambaConfig { profile_id: profile.id.clone(), profile_name: profile.name.clone(), host, port, share, username, password, domain })
+}
+
+pub fn resolve_agent_samba_profile_config(args: &Value, ctx: &ToolContext) -> Result<ResolvedSambaConfig, ToolError> {
+    assert_profile_connection_args(args)?;
+    let profile_id = args.get("profileId").and_then(Value::as_str).unwrap_or("");
+    let profile_name = args.get("profileName").and_then(Value::as_str).unwrap_or("");
+    if profile_id.is_empty() && profile_name.is_empty() {
+        return Err(ToolError::new("PROFILE_REQUIRED", "Provide profileId or profileName."));
+    }
+    let reference = if !profile_id.is_empty() { profile_id } else { profile_name };
+    resolve_samba_profile_by_ref(reference, ctx)
+}
+
 fn resolve_profile_jumper(
     profile: &Profile,
     profiles: &[Profile],

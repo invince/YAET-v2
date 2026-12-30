@@ -1198,6 +1198,15 @@ async fn file_explorer_register_ftp(
 }
 
 #[tauri::command]
+async fn file_explorer_register_samba(
+    id: String,
+    profile_id: String,
+    state: State<'_, file_explorer::FileExplorerState>,
+) -> Result<(), SshCommandError> {
+    file_explorer::register_samba(&state, id, profile_id).await
+}
+
+#[tauri::command]
 async fn file_explorer_close(
     id: String,
     state: State<'_, file_explorer::FileExplorerState>,
@@ -1608,6 +1617,7 @@ pub fn run() {
             known_hosts_import_picked,
             file_explorer_register,
             file_explorer_register_ftp,
+            file_explorer_register_samba,
             file_explorer_close,
             file_explorer_op,
             file_explorer_upload,

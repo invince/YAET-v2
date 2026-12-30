@@ -60,7 +60,7 @@ surface (21 shared tools, `yaet-surfaces` CLI); **Test** = automated coverage in
 | Serial terminal | `yaet-connectors/serial.rs`, `yaet-tools/context.rs` | `serial_pty_open`, `serial_list_ports`, `session.open/close.terminal.serial` bridge | `session_attach` (`target: serial\|profile`) | `connectors/tests/serial.rs` (3), `serial_profile_tests.rs` (2) | ✅ raw bytes, baud/data/stop/parity/flow, PTY pair + profile session; port list shape matches v1 |
 | WinRM terminal | — | v1 UI copied | — | — | ⛔ (no crate, no policy verb) |
 | FTP file explorer | `yaet-connectors/ftp.rs` (suppaftp tokio, FTPS explicit) | `session.fe.ftp.register` + file explorer bridge/UI wired | `ftp_*` tools (10) | connector + tools compile; Docker `ftp_integration` (real ProFTPD) | ✅ basic parity (list/read/write/delete/rename/copy/move/mkdir/search/download); per-op connection model |
-| SMB/Samba file explorer | — | v1 UI copied | — | — | ⛔ (policy verb exists) |
+| SMB/Samba file explorer | `yaet-connectors/smb.rs` (pure-Rust `smb2`) | `session.fe.samba.register` + file explorer bridge/UI wired | `samba_*` tools (10) | connector/tools compile; Docker `samba_integration` (real Samba) | ✅ basic parity (list/read/write/delete/rename/copy/move/mkdir/search/download); per-op connection model |
 | VNC remote desktop | — | v1 UI copied | — | — | ⛔ (policy verb exists) |
 | RDP remote desktop | — | v1 UI copied | — | — | ⛔ |
 | Plugin-provided connectors/desktops (WebDAV/S3/SPICE examples) | — | plugin UI code present | — | — | ⛔ plugin runtime missing |
@@ -119,6 +119,6 @@ surface (21 shared tools, `yaet-surfaces` CLI); **Test** = automated coverage in
 
 1. **Finish M4**: unify entry (`yaet2 mcp|acp`), wire the approval bridge (`policy.approval-pending` + resolution channels), fix `scp_rename` args. *(done in issue #11 worktree changes; keep validating with real GUI smoke.)*
 2. **Close P0/P1 stubs** (`session_*`, `exec_detach/kill`, `exec_read(pid)`) — done (`yaet-tools/detached.rs`, `yaet-tools/sessions.rs`).
-3. **M5 connector parity**: ~~telnet~~ (done), ~~serial~~ (done), ~~FTP~~ (done), SMB, WinRM; then VNC/RDP (M6).
+3. **M5 connector parity**: ~~telnet~~ (done), ~~serial~~ (done), ~~FTP~~ (done), ~~SMB/Samba~~ (done), WinRM; then VNC/RDP (M6).
 4. **Runtime survival features**: cloud sync, backup archive, plugin runtime, tray/notifications, auto-update, packaging (M7).
 5. **Security parity tests** from v1 `*.spec.js` (policy bypass, unhandled connector errors, session registry) + benchmark suite (M6/M8).

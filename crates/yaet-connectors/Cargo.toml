@@ -12,6 +12,7 @@ russh-sftp = "4"
 rustls = { version = "0.23", default-features = false, features = ["ring", "logging", "std", "tls12"] }
 rustls-pki-types = "1"
 serial2 = { version = "0.2", features = ["unix"] }
+smb2 = { version = "0.46", default-features = false, features = ["tokio"] }
 suppaftp = { version = "13", default-features = false, features = ["tokio", "tokio-rustls-ring"] }
 thiserror = "2"
 tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "logging", "tls12"] }

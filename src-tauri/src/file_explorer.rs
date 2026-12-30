@@ -25,6 +25,9 @@ pub enum FileSession {
     Ftp {
         config: yaet_connectors::FtpConfig,
     },
+    Smb {
+        config: yaet_connectors::SmbConfig,
+    },
 }
 
 #[derive(Default)]
@@ -153,6 +156,45 @@ pub async fn register_ftp(
         .lock()
         .map_err(|_| SshCommandError::plain("INTERNAL", "file explorer state poisoned"))?
         .insert(id, Arc::new(FileSession::Ftp { config }));
+    Ok(())
+}
+
+pub async fn register_samba(
+    state: &FileExplorerState,
+    id: String,
+    profile_id: String,
+) -> Result<(), SshCommandError> {
+    if state
+        .sessions
+        .lock()
+        .map_err(|_| SshCommandError::plain("INTERNAL", "file explorer state poisoned"))?
+        .contains_key(&id)
+    {
+        return Err(SshCommandError::plain(
+            "SESSION_ALREADY_OPEN",
+            format!("file explorer session '{id}' already open"),
+        ));
+    }
+    let ctx = current_context();
+    let profile = yaet_tools::resolve_samba_profile_by_ref(&profile_id, &ctx)
+        .map_err(|e| SshCommandError::plain(e.code, e.message))?;
+    let config = yaet_connectors::SmbConfig {
+        host: profile.host,
+        port: profile.port as u16,
+        share: profile.share,
+        username: profile.username,
+        password: profile.password,
+        domain: profile.domain,
+    };
+    let session = yaet_connectors::SmbSession::connect(&config)
+        .await
+        .map_err(|e| SshCommandError::plain(e.code, e.message))?;
+    session.disconnect().await;
+    state
+        .sessions
+        .lock()
+        .map_err(|_| SshCommandError::plain("INTERNAL", "file explorer state poisoned"))?
+        .insert(id, Arc::new(FileSession::Smb { config }));
     Ok(())
 }
 
@@ -335,6 +377,7 @@ pub async fn op(state: &FileExplorerState, id: &str, req: OpRequest) -> Result<V
     match session.as_ref() {
         FileSession::Sftp { sftp, .. } => op_sftp(sftp, &path, req).await,
         FileSession::Ftp { config } => op_ftp(config, &path, req).await,
+        FileSession::Smb { config } => op_smb(config, &path, req).await,
     }
 }
 
@@ -514,6 +557,61 @@ async fn op_ftp(config: &yaet_connectors::FtpConfig, path: &str, req: OpRequest)
     result
 }
 
+fn smb_norm(path:&str)->String { let p=path.trim().replace('\\',"/"); let p=p.trim_start_matches('/').trim_end_matches('/'); if p=="." {String::new()} else {p.to_string()} }
+fn smb_join(dir:&str,name:&str)->String { let d=smb_norm(dir); let n=name.trim_matches('/').trim_matches('\\'); if d.is_empty(){n.to_string()} else {format!("{d}/{n}")} }
+
+async fn op_smb(config: &yaet_connectors::SmbConfig, path: &str, req: OpRequest) -> Result<Value, String> {
+    let mut smb = yaet_connectors::SmbSession::connect(config).await.map_err(|e| format!("{}: {}", e.code, e.message))?;
+    let p = smb_norm(path);
+    let res: Result<Value, String> = async {
+        match req.action.as_str() {
+            "read" => {
+                let mut out = smb.list(&p).await.map_err(|e| format!("{}: {}", e.code, e.message))?.into_iter().map(|e| ftp_file_item(e.name, e.is_directory, e.size, e.modified_ms)).collect::<Vec<_>>();
+                out.sort_by(|a,b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+                Ok(json!({"cwd":{"name":p,"type":"folder"},"files":out}))
+            }
+            "search" => {
+                let needle=req.search_string.unwrap_or_default();
+                let mut out=smb.list(&p).await.map_err(|e| format!("{}: {}", e.code, e.message))?.into_iter().filter(|e|{ let hidden=e.name.starts_with('.'); if !req.show_hidden_items && hidden {return false;} let hay=if req.case_sensitive{e.name.clone()} else {e.name.to_lowercase()}; let nee=if req.case_sensitive{needle.clone()} else {needle.to_lowercase()}; hay.contains(&nee)}).map(|e| ftp_file_item(e.name,e.is_directory,e.size,e.modified_ms)).collect::<Vec<_>>();
+                out.sort_by(|a,b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+                Ok(json!({"cwd":{"name":p,"type":"folder"},"files":out}))
+            }
+            "create" => {
+                let name=req.name.unwrap_or_default(); let new_path=smb_join(&p,&name);
+                if smb.exists(&new_path).await.map_err(|e| format!("{}: {}", e.code, e.message))? { return Ok(json!({"cwd":{"name":new_path,"type":"folder"},"files":[],"error":{"code":416,"message":"folder already exists"}})); }
+                smb.mkdir(&new_path).await.map_err(|e| format!("{}: {}", e.code, e.message))?;
+                Ok(json!({"cwd":{"name":new_path,"type":"folder"},"files":[]}))
+            }
+            "delete" => {
+                for item in &req.items { let name=item.get("name").and_then(Value::as_str).unwrap_or(""); if name.is_empty(){continue;} let abs=smb_join(&p,name); let is_folder=item.get("type").and_then(Value::as_str)==Some("folder") || item.get("isFile").and_then(Value::as_bool)==Some(false); if is_folder { smb.remove_any_recursive(&abs).await.map_err(|e| format!("{}: {}", e.code, e.message))?; } else { smb.delete_file(&abs).await.map_err(|e| format!("{}: {}", e.code, e.message))?; } }
+                let mut out=smb.list(&p).await.map_err(|e| format!("{}: {}", e.code, e.message))?.into_iter().map(|e| ftp_file_item(e.name,e.is_directory,e.size,e.modified_ms)).collect::<Vec<_>>(); out.sort_by(|a,b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+                Ok(json!({"cwd":{"name":p,"type":"folder"},"files":out}))
+            }
+            "rename" => {
+                let name=req.name.unwrap_or_default(); let new_name=req.new_name.unwrap_or_default();
+                smb.rename(&smb_join(&p,&name), &smb_join(&p,&new_name)).await.map_err(|e| format!("{}: {}", e.code, e.message))?;
+                let mut out=smb.list(&p).await.map_err(|e| format!("{}: {}", e.code, e.message))?.into_iter().map(|e| ftp_file_item(e.name,e.is_directory,e.size,e.modified_ms)).collect::<Vec<_>>(); out.sort_by(|a,b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+                Ok(json!({"cwd":{"name":p,"type":"folder"},"files":out}))
+            }
+            "copy" => {
+                let target=smb_norm(req.target_path.as_deref().unwrap_or(""));
+                for name in &req.names { let src=smb_join(&p,name); let mut dst=smb_join(&target,name); if smb.exists(&dst).await.map_err(|e| format!("{}: {}", e.code, e.message))? { let base=name.rsplit_once('.').map(|(s,e)|(s.to_string(),format!(".{e}"))).unwrap_or((name.to_string(),String::new())); for idx in 1..10000u32 { let cand=smb_join(&target,&format!("{}_{}{}",base.0,idx,base.1)); if !smb.exists(&cand).await.map_err(|e| format!("{}: {}", e.code, e.message))? { dst=cand; break; } } } smb.copy_any_recursive(&src,&dst).await.map_err(|e| format!("{}: {}", e.code, e.message))?; }
+                let mut out=smb.list(&target).await.map_err(|e| format!("{}: {}", e.code, e.message))?.into_iter().map(|e| ftp_file_item(e.name,e.is_directory,e.size,e.modified_ms)).collect::<Vec<_>>(); out.sort_by(|a,b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+                Ok(json!({"cwd":{"name":target,"type":"folder"},"files":out}))
+            }
+            "move" => {
+                let target=smb_norm(req.target_path.as_deref().unwrap_or(""));
+                for name in &req.names { let src=smb_join(&p,name); let mut dst=smb_join(&target,name); if smb.exists(&dst).await.map_err(|e| format!("{}: {}", e.code, e.message))? { let base=name.rsplit_once('.').map(|(s,e)|(s.to_string(),format!(".{e}"))).unwrap_or((name.to_string(),String::new())); for idx in 1..10000u32 { let cand=smb_join(&target,&format!("{}_{}{}",base.0,idx,base.1)); if !smb.exists(&cand).await.map_err(|e| format!("{}: {}", e.code, e.message))? { dst=cand; break; } } } if smb.rename(&src,&dst).await.is_err() { smb.copy_any_recursive(&src,&dst).await.map_err(|e| format!("{}: {}", e.code, e.message))?; smb.remove_any_recursive(&src).await.map_err(|e| format!("{}: {}", e.code, e.message))?; } }
+                let mut out=smb.list(&target).await.map_err(|e| format!("{}: {}", e.code, e.message))?.into_iter().map(|e| ftp_file_item(e.name,e.is_directory,e.size,e.modified_ms)).collect::<Vec<_>>(); out.sort_by(|a,b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+                Ok(json!({"cwd":{"name":target,"type":"folder"},"files":out}))
+            }
+            other => Err(format!("Unknown action: {other}")),
+        }
+    }.await;
+    smb.disconnect().await;
+    res
+}
+
 pub async fn upload(state: &FileExplorerState, id: &str, path: &str, filename: &str, data_base64: &str, overwrite: bool) -> Result<Value, String> {
     let session = get_session(state, id)?;
     let bytes = base64::engine::general_purpose::STANDARD
@@ -540,6 +638,18 @@ pub async fn upload(state: &FileExplorerState, id: &str, path: &str, filename: &
             }
             ftp.write_file(&remote_path, &bytes).await.map_err(ftp_err_string)?;
             ftp.quit().await;
+        }
+        FileSession::Smb { config } => {
+            let mut smb = yaet_connectors::SmbSession::connect(config).await.map_err(|e| format!("{}: {}", e.code, e.message))?;
+            let mut target = remote_path.clone();
+            if !overwrite && smb.exists(&target).await.map_err(|e| format!("{}: {}", e.code, e.message))? {
+                // simple duplicate
+                let base = filename.rsplit_once('.').map(|(s,e)| (s.to_string(), format!(".{e}"))).unwrap_or((filename.to_string(), String::new()));
+                for idx in 1..10000u32 { let cand = join_path(&dir, &format!("{}_{}{}", base.0, idx, base.1)); if !smb.exists(&cand).await.map_err(|e| format!("{}: {}", e.code, e.message))? { target = cand; break; } }
+            }
+            smb.write_file(&target, &bytes).await.map_err(|e| format!("{}: {}", e.code, e.message))?;
+            smb.disconnect().await;
+            remote_path = target;
         }
     }
     Ok(json!({ "success": true, "message": format!("File uploaded to {remote_path}"), "path": remote_path }))
@@ -622,6 +732,12 @@ pub async fn download(state: &FileExplorerState, id: &str, path: &str, names: &[
                 ftp.quit().await;
                 b
             }
+            FileSession::Smb { config } => {
+                let mut smb = yaet_connectors::SmbSession::connect(config).await.map_err(|e| format!("{}: {}", e.code, e.message))?;
+                let b = smb.read_file(&full).await.map_err(|e| format!("{}: {}", e.code, e.message))?;
+                smb.disconnect().await;
+                b
+            }
         };
         return Ok(json!({
             "filename": names[0],
@@ -638,6 +754,12 @@ pub async fn download(state: &FileExplorerState, id: &str, path: &str, names: &[
                 let mut ftp = ftp_connect(config).await?;
                 let b = ftp.read_file(&full).await.map_err(|err| format!("Failed to download {full}: {}", err.message))?;
                 ftp.quit().await;
+                b
+            }
+            FileSession::Smb { config } => {
+                let mut smb = yaet_connectors::SmbSession::connect(config).await.map_err(|e| format!("Failed to download {full}: {}: {}", e.code, e.message))?;
+                let b = smb.read_file(&full).await.map_err(|e| format!("Failed to download {full}: {}: {}", e.code, e.message))?;
+                smb.disconnect().await;
                 b
             }
         };
