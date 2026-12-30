@@ -178,7 +178,7 @@ flowchart BT
 | RDP/VNC | 插件后端只是 WS 代理；WebView 里 ironrdp-wasm / noVNC 解码渲染 | `yaet-ops/{rdp,vnc}` 代理（事件通过 `EventSink` 注入）；前端仍用 ironrdp-wasm / noVNC | 🔁 D6 退路例外已记录（见 `m6-status.md` / `m6-benchmark.md`） |
 | AI chat | `adapter/ai/`（chat + functionLoop）在 runtime 进程内 | provider 在 `yaet-ai`，chat loop + 工具分发 + ACP prompt 桥在 `yaet-surfaces/ai_chat.rs`；`src-tauri/ai_commands.rs` 只做事件/审批适配 | ✅ 与 v1 对齐 |
 | 前端 | Angular，`window.electronAPI` | Angular 原样复制 + `tauri-bridge.ts` 兼容层 | ✅ 按 D2 |
-| 边界守卫测试 | `runtime/boundary.spec.js` 用测试钉死 import 边界 | 没有对应守卫；靠 crate 依赖 + 审计包装保持 | ❌ 仍缺 |
+| 边界守卫测试 | `runtime/boundary.spec.js` 用测试钉死 import 边界 | `crates/yaet-exec/tests/boundary_tests.rs`（6 条：runtime crate 不依赖 tauri、yaet-tools 不反向依赖 policy/exec/audit、adapter 不直接调 audit writer、每个 Tauri 命令必须经审计包装并注册、adapter 不直接调 run_tool） | ✅ |
 
 ## 5. Review 结论：像不像 v1、哪里还不像
 
@@ -195,11 +195,9 @@ flowchart BT
 **仍存偏差**：
 
 1. **RDP/VNC 采用 D6 退路**：Rust 只做代理，解码渲染仍在 WebView（ironrdp-wasm / noVNC）；例外已记录，WebView 内的渲染/内存基准尚未做。
-2. **没有边界守卫测试**：v1 用 `boundary.spec.js` 钉死 import 边界；v2 靠 crate 依赖与人工约定，建议补一个测试校验 adapter（`src-tauri`/`yaet-surfaces`）不直接写审计、命令层必须经 `audit.rs`。
-3. **插件运行时未实现**（M7/M8）：外部插件（sidecar/WASM）仍是计划项。
+2. **插件运行时未实现**（M7/M8）：外部插件（sidecar/WASM）仍是计划项。
 
 ## 6. 下一步
 
-1. 补边界守卫测试（adapter 不得直接调 `yaet-audit` writers；新增 Tauri 命令必须经 `audit.rs`）。
-2. 真实 WebView 的 noVNC vs Rust 解码对比基准（首帧、输入往返、5 分钟内存/CPU、编码组合），据此决定是否结束 D6 退路。
-3. 插件运行时（sidecar JSON-RPC + iframe 前端）与 M7/M8 其余项。
+1. 真实 WebView 的 noVNC vs Rust 解码对比基准（首帧、输入往返、5 分钟内存/CPU、编码组合），据此决定是否结束 D6 退路。
+2. 插件运行时（sidecar JSON-RPC + iframe 前端）与 M7/M8 其余项。
