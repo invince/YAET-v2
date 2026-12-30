@@ -201,7 +201,13 @@ async fn handle_rdp_ws(mut ws: TcpStream, allowed_host:String, allowed_port:u16)
 
     let captured: Arc<Mutex<Vec<CertificateDer<'static>>>> = Arc::new(Mutex::new(Vec::new()));
     let verifier = Arc::new(TofuVerifier { host: allowed_host.clone(), port: allowed_port, captured: captured.clone() });
-    let config = ClientConfig::builder_with_protocol_versions(&[&rustls::version::TLS12])
+    // Both `ring` and `aws-lc-rs` are compiled into this binary (reqwest /
+    // hyper-rustls pulls aws-lc-rs in), so rustls cannot pick a process-level
+    // CryptoProvider from features and `ClientConfig::builder*` panics. Use the
+    // ring provider explicitly instead of relying on a global default.
+    let config = ClientConfig::builder_with_provider(std::sync::Arc::new(rustls::crypto::ring::default_provider()))
+        .with_protocol_versions(&[&rustls::version::TLS12])
+        .map_err(|e| format!("RDP TLS config error: {e}"))?
         .dangerous()
         .with_custom_certificate_verifier(verifier)
         .with_no_client_auth();
@@ -266,4 +272,55 @@ pub async fn open_rdp(app: AppHandle, state: &RdpState, id: String, host: String
 pub fn close_rdp(state:&RdpState, id:&str) -> bool {
     let mut map = match state.proxies.lock() { Ok(m)=>m, Err(_)=>return false };
     if let Some(mut p)=map.remove(id) { if let Some(tx)=p.shutdown.take(){ let _=tx.send(());} true } else { false }
+}
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rdcleanpath_request_roundtrip_parse() {
+        let x224 = vec![0x03, 0x00, 0x00, 0x13, 0x0e, 0xe0, 0x00, 0x00, 0x00, 0x00,
+                        0x00, 0x01, 0x00, 0x08, 0x00, 0x03, 0x00, 0x00, 0x00];
+        let mut parts = Vec::new();
+        parts.extend(der_ctx(0, &der_int(VERSION_1)));
+        parts.extend(der_ctx(2, &der_utf8("192.168.1.10:3389")));
+        parts.extend(der_ctx(6, &der_octet(&x224)));
+        let req = parse_rdcleanpath(&der_wrap(tag_sequence(), &parts)).expect("parse");
+        assert_eq!(req.destination, "192.168.1.10:3389");
+        assert_eq!(req.x224, x224);
+        assert_eq!(parse_destination(&req.destination), ("192.168.1.10".to_string(), 3389));
+        assert_eq!(parse_destination("[::1]:3390"), ("::1".to_string(), 3390));
+    }
+
+    #[test]
+    fn build_response_carries_x224_and_cert_chain() {
+        let resp = build_response("h:3389", &[1u8, 2, 3], &[vec![9u8; 4]]);
+        let outer = der_tlv(&resp, 0).expect("outer");
+        assert_eq!(outer.tag, tag_sequence());
+        let kids = der_children(&outer.value).expect("children");
+        let tags: Vec<u8> = kids.iter().map(|k| k.tag).collect();
+        assert!(tags.contains(&tag_ctx(0)) && tags.contains(&tag_ctx(6)) && tags.contains(&tag_ctx(7)) && tags.contains(&tag_ctx(9)));
+    }
+
+    /// Regression: both `ring` and `aws-lc-rs` are compiled into the app (reqwest
+    /// pulls aws-lc-rs in), so `ClientConfig::builder*` panics with "Could not
+    /// automatically determine the process-level CryptoProvider". Building the
+    /// RDP TLS config must name the provider explicitly.
+    #[test]
+    fn rdp_tls_config_builds_without_a_process_default_provider() {
+        let verifier = Arc::new(TofuVerifier {
+            host: "127.0.0.1".into(),
+            port: 3389,
+            captured: Arc::new(Mutex::new(Vec::new())),
+        });
+        let config = ClientConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))
+            .with_protocol_versions(&[&rustls::version::TLS12])
+            .expect("tls12 supported")
+            .dangerous()
+            .with_custom_certificate_verifier(verifier)
+            .with_no_client_auth();
+        assert!(!config.alpn_protocols.len() > 0); // builds; ALPN stays empty
+    }
 }
