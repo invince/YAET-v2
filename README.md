@@ -2,7 +2,9 @@
 
 Tauri 2 + Rust rewrite of YAET — **Yet Another Endpoint Toolkit** (v1 keeps its original **Yet Another Electron Terminal** name). No Electron, no Node runtime in the shipped app.
 
-Status: **M3 complete** — M0 shell, M1 core/cipher/keyring/import, M2 execution lifecycle/policy/audit/agent registry, and M3 SSH connector loop (PTY, exec/SFTP/SCP, port forwarding, proxies, host-key verification, recording).
+Status: **M4 complete + P0/P1 agent-tool stubs closed** — M0 shell, M1 core/cipher/keyring/import, M2 execution lifecycle/policy/audit/agent registry, M3 SSH connector loop (PTY, exec/SFTP/SCP, port forwarding, proxies, host-key verification, recording), M4 unified `yaet2` CLI/MCP/ACP entry + approval bridge, plus detached jobs (`exec_detach`/`exec_read`/`exec_kill`) and PTY sessions (`session_attach`/`send`/`read`/`close`/`list`, local + SSH).
+
+- Parity matrix: [`docs/parity-matrix.md`](docs/parity-matrix.md)
 
 - Rewrite plan: [`docs/tauri-v2-rewrite-plan.md`](docs/tauri-v2-rewrite-plan.md)
 - M0 notes: [`docs/m0-spike.md`](docs/m0-spike.md)
@@ -19,7 +21,7 @@ crates/yaet-keyring/      OS keyring + 0600 file fallback, master key resolution
 crates/yaet-policy/       rules, matcher, grants, approvals, policy config
 crates/yaet-audit/        JSONL audit trail, redaction, truncation, retention
 crates/yaet-exec/         ingress → decision → approval → result lifecycle
-crates/yaet-tools/        21 agent tools, profile-only credential guard, local exec
+crates/yaet-tools/        21 agent tools, profile-only credential guard, local/detached exec, PTY sessions
 crates/yaet-session/      asciinema v2 recording and session registry
 crates/yaet-connectors/   local PTY and SSH/SFTP/SOCKS5 connectors (portable-pty, russh)
 src-tauri/                Tauri shell: window, PTY commands, capabilities
@@ -52,7 +54,7 @@ npm run test:rust           # cargo unit + integration tests (hermetic)
 npm run test:cipher-js      # JS side of cipher golden vectors
 npm run test:integration:docker  # real sshd in Docker (integration/)
 npm run test:integration:host    # sshd on 127.0.0.1:2223, Rust tests on host
-npm run test:e2e            # WebdriverIO + tauri-driver against target/debug/yaet
+npm run test:e2e            # WebdriverIO + tauri-driver against target/debug/yaet2
 ```
 
 ## Environment

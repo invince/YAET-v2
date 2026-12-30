@@ -4,7 +4,7 @@ import os from 'node:os';
 import { spawn, spawnSync } from 'node:child_process';
 
 const repoRoot = path.resolve(__dirname, '..', '..');
-const appBinary = process.env.YAET_E2E_BINARY || path.join(repoRoot, 'target', 'debug', 'yaet');
+const appBinary = process.env.YAET_E2E_BINARY || path.join(repoRoot, 'target', 'debug', 'yaet2');
 const driverPort = Number(process.env.YAET_E2E_DRIVER_PORT || 4444);
 const nativePort = Number(process.env.YAET_E2E_NATIVE_PORT || 4445);
 const nativeDriver = process.env.WEBKIT_WEBDRIVER

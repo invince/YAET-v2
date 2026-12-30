@@ -65,7 +65,7 @@ jobs:
       - run: npm install
       - run: npm ci --prefix front
       - run: npm --prefix front run build
-      - run: cargo check -p yaet
+      - run: cargo check -p yaet2
 
   bundle-probe:
     runs-on: ubuntu-22.04

@@ -221,14 +221,7 @@ fn read_spill(
     }))
 }
 
-pub fn exec_read_unavailable(_args: &Value) -> Result<Value, ToolError> {
-    Err(ToolError::new(
-        "NOT_IMPLEMENTED",
-        "Detached job reading is not available in this build",
-    ))
-}
-
-pub fn exec_read_output(args: &Value) -> Result<Value, ToolError> {
+pub fn exec_read_output(ctx: &ToolContext, args: &Value) -> Result<Value, ToolError> {
     let output_id = args.get("outputId").and_then(Value::as_str);
     let pid = args.get("pid");
     if let Some(output_id) = output_id.filter(|s| !s.is_empty()) {
@@ -244,10 +237,15 @@ pub fn exec_read_output(args: &Value) -> Result<Value, ToolError> {
         return read_spill(output_id, stream, offset, limit);
     }
     if pid.is_some() {
-        return exec_read_unavailable(args);
+        return Ok(crate::detached::global().read(args, ctx.effective_max_output_bytes()));
     }
     Ok(json!({
         "ok": false,
+        "exitCode": null,
+        "stdout": "",
+        "stderr": "",
+        "truncated": false,
+        "totalBytes": 0,
         "code": "READ_TARGET_REQUIRED",
         "error": "Provide either pid or outputId",
         "hint": "Use pid from exec_detach, or outputId from a capture:\"disk\" exec result.",

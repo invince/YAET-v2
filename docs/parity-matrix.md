@@ -1,7 +1,8 @@
 # YAET v1 → v2 Parity Matrix
 
-Status: 2026-12-30, against `main@30b87ce` + local issue #11 M4 wrap-up changes (unified entry,
-approval bridge, scp_rename v1 aliases). Companion to `docs/tauri-v2-rewrite-plan.md`.
+Status: 2026-12-30, against `420a0c5` (M4: unified `yaet2` entry, approval bridge, scp_rename v1
+aliases) + local uncommitted changes closing the P0/P1 stubs (`exec_detach`/`exec_read`/`exec_kill`
+and `session_*`) and renaming the binary to `yaet2`. Companion to `docs/tauri-v2-rewrite-plan.md`.
 
 ## Legend
 
@@ -52,8 +53,8 @@ surface (21 shared tools, `yaet-surfaces` CLI); **Test** = automated coverage in
 | Port forwarding: local `-L`, remote `-R` (public-bind approval), dynamic SOCKS5 `-D`, tunnel manager + reconnect supervisor | `ssh.rs forward_local/forward_remote/start_socks5`, `src-tauri/tunnels.rs` | tunnel manager, `tunnel-approval` | — | `ssh_integration` (banner/bytes/remote reachability), tunnels unit | ✅ |
 | Connection pool / reuse / retry | `yaet-connectors/pool.rs` | — | agent tools | `pool_reuses_connections_and_executes` | ✅ |
 | Session recording (asciinema v2) + replay | `yaet-session` | `session_record_*` | `yaet replay` | `session/tests/*.rs` | ✅ |
-| Detached jobs (`exec_detach` / `exec_kill` / `exec_read(pid)`) | stub in `yaet-tools` | — | stub | — | ⛔ returns `NOT_IMPLEMENTED` |
-| Session attach/list/send/read/close (`session_*`) | stub in `yaet-tools` | — | stub | — | ⛔ returns `CONNECTOR_UNAVAILABLE` (`session_list` returns empty list) |
+| Detached jobs (`exec_detach` / `exec_kill` / `exec_read(pid)`) | `yaet-tools/detached.rs` | — | implemented | `tools/tests/exec_detached_tests.rs` (5) | ✅ process group kill, paged output, limits/pruning |
+| Session attach/list/send/read/close (`session_*`) | `yaet-tools/sessions.rs` | — | implemented (local + SSH PTY) | `tools/tests/session_tests.rs` (3), `remote_integration::session_tools_attach_ssh_pty` | ✅ buffered output, byte offsets, lastN, idle waits |
 | Telnet terminal | — | v1 UI copied | — | — | ⛔ (policy verb exists in `yaet-policy/action.rs`) |
 | Serial terminal | — | v1 UI copied | — | — | ⛔ (policy verb exists) |
 | WinRM terminal | — | v1 UI copied | — | — | ⛔ (no crate, no policy verb) |
@@ -67,15 +68,14 @@ surface (21 shared tools, `yaet-surfaces` CLI); **Test** = automated coverage in
 
 | v1 capability | Runtime | UI | MCP/CLI | Test | Status |
 |---|---|---|---|---|---|
-| MCP stdio server: `initialize/ping/tools/list/tools/call`, resources, prompts | `yaet-surfaces/mcp.rs` | — | 21 tools, same names + same result envelope as v1 | `surfaces/tests/mcp_tests.rs` (11) + stdio smoke | ✅ contract parity; `exec_detach`/`exec_kill`/`exec_read(pid)`/`session_*` bodies still stubs |
+| MCP stdio server: `initialize/ping/tools/list/tools/call`, resources, prompts | `yaet-surfaces/mcp.rs` | — | 21 tools, same names + same result envelope as v1 | `surfaces/tests/mcp_tests.rs` (11) + stdio smoke | ✅ contract parity |
 | ACP server: `initialize`, `session/new`, `session/prompt`, `session/close`, `tools/*`, model select | `yaet-surfaces/acp.rs` | — | — | `surfaces/tests/acp_tests.rs` (5) + smoke | ✅ |
 | CLI: `mcp | acp | doctor | masterkey | known-hosts | profiles | replay | cloud` | `yaet-surfaces/cli.rs` | — | — | smoke | 🟡 `cloud` only `status` (reads `cloud.json`); no exec/backup subcommands |
-| Single `yaet` binary for GUI + CLI + MCP + ACP | — | — | separate `yaet-surfaces` binary | — | ⛔ Tauri `yaet` still only calls `yaet_lib::run()`; entry unification pending |
+| Single `yaet2` binary for GUI + CLI + MCP + ACP | — | — | CLI subcommands route to `yaet_surfaces::cli::run` from `src-tauri/src/main.rs` | smoke | ✅ |
 | Agent tool contract: profileId/profileName only, no host/user/password/key | `yaet-tools` | — | 21 tools | `tools_tests.rs` schema-credentials | ✅ |
 
-> **🔁 Parameter change:** `scp_rename` takes `source` + (`target` | `newName`)
-> (v1 docs used `oldPath`/`newPath`) → `PATH_REQUIRED` on old names. Either align
-> or document.
+> **scp_rename args:** takes `source` + (`target` | `newName`); v1 `oldPath`/`newPath`
+> are accepted as aliases, so existing v1 callers keep working.
 
 ## 5. AI
 
@@ -104,16 +104,17 @@ surface (21 shared tools, `yaet-surfaces` CLI); **Test** = automated coverage in
 
 ## 7. Test / verification summary
 
-- Rust unit+integration (workspace, excluding `yaet-integration-tests`): **152 passed, 0 failed**.
-- Integration crate (Docker sshd): `ssh_integration` 10 passed, `remote_integration`; run with `--test-threads=1`.
+- Rust unit+integration (workspace, excluding `yaet-integration-tests`): **165 passed, 0 failed**.
+- Integration crate (Docker sshd): `ssh_integration` 10 passed, `remote_integration` 3 passed
+  (including SSH PTY `session_tools_attach_ssh_pty`); run with `--test-threads=1`.
 - Frontend (Angular/Vitest-Karma specs): **551 passed**.
 - Cipher cross-language golden fixtures verified from JS and Rust.
 - Missing: tauri-driver e2e, per-plugin security-semantics regression tests translated from v1 `*.spec.js`, performance benchmark suite.
 
 ## 8. Priority rollout implied by this matrix
 
-1. **Finish M4**: unify entry (`yaet mcp|acp`), wire the approval bridge (`policy.approval-pending` + resolution channels), fix `scp_rename` args. *(done in issue #11 worktree changes; keep validating with real GUI smoke.)*
-2. **Close P0/P1 stubs** (`session_*`, `exec_detach/kill`, `exec_read(pid)`) — blocks replacing v1 for Hermes/agent use.
+1. **Finish M4**: unify entry (`yaet2 mcp|acp`), wire the approval bridge (`policy.approval-pending` + resolution channels), fix `scp_rename` args. *(done in issue #11 worktree changes; keep validating with real GUI smoke.)*
+2. **Close P0/P1 stubs** (`session_*`, `exec_detach/kill`, `exec_read(pid)`) — done (`yaet-tools/detached.rs`, `yaet-tools/sessions.rs`).
 3. **M5 connector parity**: telnet, serial, FTP, SMB, WinRM; then VNC/RDP (M6).
 4. **Runtime survival features**: cloud sync, backup archive, plugin runtime, tray/notifications, auto-update, packaging (M7).
 5. **Security parity tests** from v1 `*.spec.js` (policy bypass, unhandled connector errors, session registry) + benchmark suite (M6/M8).

@@ -14,6 +14,7 @@ yaet-cipher = { path = "../yaet-cipher" }
 yaet-core = { path = "../yaet-core" }
 yaet-connectors = { path = "../yaet-connectors" }
 base64 = "0.22"
+libc = "0.2"
 yaet-keyring = { path = "../yaet-keyring" }
 
 [dev-dependencies]

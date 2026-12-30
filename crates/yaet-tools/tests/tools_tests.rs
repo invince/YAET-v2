@@ -442,16 +442,15 @@ async fn exec_and_session_tools_have_typed_boundaries() {
     assert_eq!(list["ok"], true);
     assert_eq!(list["sessions"], json!([]));
 
-    let err = registry
-        .call("exec_detach", json!({"command": "sleep 1"}))
-        .await
-        .unwrap_err();
-    assert_eq!(err.code, "NOT_IMPLEMENTED");
-    let err = registry
+    let detach = registry.call("exec_detach", json!({})).await.unwrap();
+    assert_eq!(detach["ok"], false);
+    assert_eq!(detach["code"], "COMMAND_REQUIRED");
+    let send = registry
         .call("session_send", json!({"sessionId": "s", "input": "x"}))
         .await
-        .unwrap_err();
-    assert_eq!(err.code, "CONNECTOR_UNAVAILABLE");
+        .unwrap();
+    assert_eq!(send["ok"], false);
+    assert_eq!(send["code"], "SESSION_NOT_FOUND");
     let err = registry.call("not_a_tool", json!({})).await.unwrap_err();
     assert_eq!(err.code, "UNKNOWN_TOOL");
 }

@@ -1,7 +1,9 @@
 pub mod context;
+pub mod detached;
 pub mod error;
 pub mod local;
 mod remote;
+pub mod sessions;
 pub mod tools;
 
 pub use context::{

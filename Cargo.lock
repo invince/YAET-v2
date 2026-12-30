@@ -6516,30 +6516,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "yaet"
-version = "0.1.0"
-dependencies = [
- "async-trait",
- "base64 0.22.1",
- "serde",
- "serde_json",
- "tauri",
- "tauri-build",
- "tokio",
- "yaet-ai",
- "yaet-audit",
- "yaet-cipher",
- "yaet-connectors",
- "yaet-core",
- "yaet-exec",
- "yaet-keyring",
- "yaet-policy",
- "yaet-session",
- "yaet-surfaces",
- "yaet-tools",
-]
-
-[[package]]
 name = "yaet-ai"
 version = "0.1.0"
 dependencies = [
@@ -6703,6 +6679,7 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "base64 0.22.1",
+ "libc",
  "serde",
  "serde_json",
  "serial_test",
@@ -6713,6 +6690,30 @@ dependencies = [
  "yaet-connectors",
  "yaet-core",
  "yaet-keyring",
+]
+
+[[package]]
+name = "yaet2"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "base64 0.22.1",
+ "serde",
+ "serde_json",
+ "tauri",
+ "tauri-build",
+ "tokio",
+ "yaet-ai",
+ "yaet-audit",
+ "yaet-cipher",
+ "yaet-connectors",
+ "yaet-core",
+ "yaet-exec",
+ "yaet-keyring",
+ "yaet-policy",
+ "yaet-session",
+ "yaet-surfaces",
+ "yaet-tools",
 ]
 
 [[package]]

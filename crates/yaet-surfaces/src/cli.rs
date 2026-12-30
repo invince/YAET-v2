@@ -1,4 +1,4 @@
-//! `yaet` headless CLI: mcp | acp | masterkey | doctor | known-hosts |
+//! `yaet2` headless CLI: mcp | acp | masterkey | doctor | known-hosts |
 //! profiles | replay | cloud. Human commands are wrapped in `yaet-exec`
 //! human execution (ingress/result audit, `cli:<name>` entries).
 
@@ -16,7 +16,7 @@ use crate::{load_runtime, ssh_config};
 pub const HELP: &str = "YAET CLI - MCP/ACP server and headless utilities
 
 Usage:
-  yaet <command> [options]
+  yaet2 <command> [options]
 
 Commands:
   mcp           Start MCP server (Model Context Protocol, stdio)

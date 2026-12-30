@@ -319,3 +319,78 @@ async fn profile_proxy_is_resolved_and_missing_proxy_fails_closed() {
     assert_eq!(broken["code"], "PROXY_NOT_FOUND");
     task.abort();
 }
+
+#[tokio::test]
+async fn session_tools_attach_ssh_pty() {
+    let Some(env) = it_env() else { return };
+    let dir = tempfile::tempdir().unwrap();
+    write_files(dir.path(), &env, vec![], vec![]);
+    let registry = registry(&dir);
+
+    let probe = registry
+        .call(
+            "yaet_known_hosts",
+            json!({"action": "probe", "profileId": "p1"}),
+        )
+        .await
+        .unwrap();
+    let fp = probe["sha256"].as_str().unwrap().to_string();
+    let pinned = registry
+        .call(
+            "yaet_known_hosts",
+            json!({"action": "pin", "profileId": "p1", "fingerprint": fp}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(pinned["ok"], true, "{pinned}");
+
+    let attached = registry
+        .call(
+            "session_attach",
+            json!({
+                "target": "ssh",
+                "profileId": "p1",
+                "rows": 24,
+                "cols": 80,
+                "command": "printf 'ssh-session-ok\\n'",
+                "waitSeconds": 2,
+                "idleMs": 100
+            }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(attached["ok"], true, "{attached}");
+    assert_eq!(attached["target"], "ssh");
+    assert_eq!(attached["profileId"], "p1");
+    let session_id = attached["sessionId"].as_str().expect("sessionId").to_string();
+    assert!(session_id.starts_with("ssh-"), "{session_id}");
+    assert!(
+        attached["stdout"].as_str().unwrap_or("").contains("ssh-session-ok"),
+        "ssh attach stdout: {attached}"
+    );
+
+    let sent = registry
+        .call(
+            "session_send",
+            json!({
+                "sessionId": session_id,
+                "input": "printf 'ssh-second-ok\\n'",
+                "waitSeconds": 2,
+                "idleMs": 100
+            }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(sent["ok"], true, "{sent}");
+    assert!(
+        sent["stdout"].as_str().unwrap_or("").contains("ssh-second-ok"),
+        "ssh send stdout: {sent}"
+    );
+
+    let closed = registry
+        .call("session_close", json!({ "sessionId": session_id }))
+        .await
+        .unwrap();
+    assert_eq!(closed["ok"], true, "{closed}");
+    assert_eq!(closed["closed"], true);
+}

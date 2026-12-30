@@ -508,8 +508,13 @@ fn resolve_profile_proxy(
         return Ok(None);
     }
     resolve_proxy_by_id(ctx, &profile.proxy_id).map_err(|err| {
+        let code = if err.code == "PROXY_NOT_FOUND" {
+            "PROXY_NOT_FOUND"
+        } else {
+            "PROXY_RESOLVE_FAILED"
+        };
         ToolError::new(
-            "PROXY_RESOLVE_FAILED",
+            code,
             format!(
                 "Failed to resolve proxy for profile '{}': {err}",
                 profile.name

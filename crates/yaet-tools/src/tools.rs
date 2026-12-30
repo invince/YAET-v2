@@ -366,12 +366,14 @@ pub fn shared_tool_definitions() -> Vec<Tool> {
         },
         Tool {
             name: "session_send",
-            description: "Send input to an attached PTY session.",
+            description: "Send input to an open MCP PTY session, wait briefly for output to settle, and return the captured stdout delta since the previous send/read. Set raw:true to write control characters without appending Enter.",
             input_schema: plain_schema(
                 json!({
-                    "sessionId": { "type": "string", "description": "Session id from session_attach or session_list" },
-                    "input": { "type": "string", "description": "Text to send to the PTY" },
-                    "enter": { "type": "boolean", "description": "Append Enter after input (default true)", "default": true }
+                    "sessionId": { "type": "string", "description": "Session id returned by session_attach." },
+                    "input": { "type": "string", "description": "Input text. A newline is appended unless raw is true." },
+                    "raw": { "type": "boolean", "description": "Send input exactly as provided without appending a newline.", "default": false },
+                    "waitSeconds": { "type": "number", "description": "Seconds to wait for output to settle after writing (default: 1).", "default": 1 },
+                    "idleMs": { "type": "number", "description": "Milliseconds of quiet output considered idle (default: 400).", "default": 400 }
                 }),
                 &["sessionId", "input"],
                 Some(false),
@@ -380,12 +382,15 @@ pub fn shared_tool_definitions() -> Vec<Tool> {
         },
         Tool {
             name: "session_read",
-            description: "Read buffered output from an attached PTY session.",
+            description: "Read PTY output from an open MCP session. By default reads the delta since the previous read/send; use offset for byte-exact paging. Can optionally wait for output to settle.",
             input_schema: plain_schema(
                 json!({
-                    "sessionId": { "type": "string", "description": "Session id from session_attach or session_list" },
-                    "waitSeconds": { "type": "number", "description": "Seconds to wait for new output (default 1)", "default": 1 },
-                    "idleMs": { "type": "number", "description": "Quiet ms considered idle", "default": 400 }
+                    "sessionId": { "type": "string", "description": "Session id returned by session_attach." },
+                    "offset": { "type": "number", "description": "Byte offset to read from. Default: last offset returned for this session." },
+                    "lastN": { "type": "number", "description": "Return only the last N output lines instead of a byte delta." },
+                    "limitBytes": { "type": "number", "description": "Maximum bytes to return (default 64 KiB)." },
+                    "waitSeconds": { "type": "number", "description": "Seconds to wait for new output to settle (default: 0).", "default": 0 },
+                    "idleMs": { "type": "number", "description": "Milliseconds of quiet output considered idle (default: 400).", "default": 400 }
                 }),
                 &["sessionId"],
                 Some(false),
@@ -465,34 +470,15 @@ async fn dispatch(kind: ToolKind, ctx: &ToolContext, args: Value) -> Result<Valu
         }
         ToolKind::SessionAttach => {
             assert_profile_connection_args(&args)?;
-            let has_profile = args
-                .get("profileId")
-                .and_then(Value::as_str)
-                .is_some_and(|s| !s.is_empty())
-                || args
-                    .get("profileName")
-                    .and_then(Value::as_str)
-                    .is_some_and(|s| !s.is_empty());
-            if has_profile {
-                let _config = resolve_agent_profile_config(&args, ctx)?;
-            }
-            Err(ToolError::new(
-                "CONNECTOR_UNAVAILABLE",
-                "Session connectors are not available in this build yet",
-            ))
+            crate::sessions::global().attach(ctx, &args).await
         }
-        ToolKind::ExecRead => local::exec_read_output(&args),
-        ToolKind::SessionList => Ok(json!({ "ok": true, "sessions": [], "total": 0 })),
-        ToolKind::ExecDetach | ToolKind::ExecKill => Err(ToolError::new(
-            "NOT_IMPLEMENTED",
-            "Detached job lifecycle is not available in this build",
-        )),
-        ToolKind::SessionSend | ToolKind::SessionRead | ToolKind::SessionClose => {
-            Err(ToolError::new(
-                "CONNECTOR_UNAVAILABLE",
-                "Session connectors are not available in this build yet",
-            ))
-        }
+        ToolKind::ExecRead => local::exec_read_output(ctx, &args),
+        ToolKind::SessionList => Ok(crate::sessions::global().list()),
+        ToolKind::ExecDetach => Ok(crate::detached::global().detach(&args)),
+        ToolKind::ExecKill => Ok(crate::detached::global().kill(&args).await),
+        ToolKind::SessionSend => crate::sessions::global().send(ctx, &args).await,
+        ToolKind::SessionRead => crate::sessions::global().read(ctx, &args).await,
+        ToolKind::SessionClose => crate::sessions::global().close(ctx, &args).await,
     }
 }
 
