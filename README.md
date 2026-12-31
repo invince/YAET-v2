@@ -2,7 +2,7 @@
 
 Tauri 2 + Rust rewrite of YAET — **Yet Another Endpoint Toolkit** (v1 keeps its original **Yet Another Electron Terminal** name). No Electron, no Node runtime in the shipped app.
 
-Status: **M0–M7 implemented; first release `yaet2-v8.3.0` being finalized** — shell/bridge, core/cipher/keyring/v1 import, execution lifecycle/policy/audit/agent registry, SSH connector loop, unified `yaet2` CLI/MCP/ACP entry + AI chat, Telnet/Serial/FTP/Samba/WinRM connectors, VNC/RDP remote desktop (D6 fallback exception recorded), cloud sync/backup, tray/menu/shortcuts/notifications/auto-update, v1 migration wizard, and a 4-platform release workflow (Linux x86_64, Linux aarch64, Windows x64, macOS arm64). See [`docs/milestones.md`](docs/milestones.md) for the per-milestone checklist and gaps.
+Status: **M0–M7 implemented; `yaet2-v8.3.0` released for 4 platforms** — shell/bridge, core/cipher/keyring/v1 import, execution lifecycle/policy/audit/agent registry, SSH connector loop, unified `yaet2` CLI/MCP/ACP entry + AI chat, Telnet/Serial/FTP/Samba/WinRM connectors, VNC/RDP remote desktop (D6 fallback exception recorded), cloud sync/backup, tray/menu/shortcuts/notifications/auto-update, v1 migration wizard, and a 4-platform release workflow (Linux x86_64, Linux aarch64, Windows x64, macOS arm64). See [`docs/milestones.md`](docs/milestones.md) for the per-milestone checklist and gaps.
 
 - Milestone progress & gaps: [`docs/milestones.md`](docs/milestones.md)
 - Parity matrix: [`docs/parity-matrix.md`](docs/parity-matrix.md)

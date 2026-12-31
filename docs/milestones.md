@@ -94,7 +94,8 @@
 - [x] 4 平台发布矩阵：Linux x86_64、Linux aarch64、Windows x64 NSIS、macOS arm64 app/dmg
 - [x] 单仓库 release workflow（`yaet2-v*` tag、updater 产物、`.sig`、`latest.json`）
 - [x] 首次发布 tag `yaet2-v8.3.0`（签名密钥轮换为无密码新 key 并更新 repo secrets）
-- [ ] 发布产物实机验证：4 平台安装包、`.sig`、`latest.json`、自动更新检查
+- [x] 4 平台发布成功：Linux x86_64/arm64 AppImage+deb、Windows x64 NSIS、macOS arm64 dmg/app.tar.gz，均含 `.sig` 与 `latest.json`
+- [ ] 实机安装 + 应用内自动更新检查演练
 - [ ] macOS 代码签名 / 公证；Windows WebView2 运行时检测与静默安装
 - [ ] 安装包体积/启动/内存等 Release 实测记录
 
@@ -113,5 +114,5 @@
 - **M0–M4 基本完成**；M0 仍缺 Windows/macOS 真机手测与干净环境基线。
 - **M5 基本完成**，缺口是 WinRM 交互终端桥与插件连接器。
 - **M6 完成并记录 D6 退路例外**，剩余的是非阻塞的对比基准。
-- **M7 代码与发布流水线完成**，正在收尾首次 `yaet2-v8.3.0` 发布与产物验证，缺 macOS 公证 / Windows WebView2 检测。
+- **M7 代码与发布完成**，`yaet2-v8.3.0` 四平台产物已发布；缺实机安装/更新演练、macOS 公证、Windows WebView2 检测。
 - **M8 尚未开始**：插件运行时/SDK、多平台 e2e、性能复测是最大块工作。
