@@ -2,6 +2,7 @@
 //! profiles | replay | cloud. Human commands are wrapped in `yaet-exec`
 //! human execution (ingress/result audit, `cli:<name>` entries).
 
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
@@ -26,7 +27,7 @@ Commands:
   known-hosts   Host-key management (probe|pin|import|list)
   profiles      OpenSSH migration (import-ssh-config|export-ssh-config)
   replay        Replay an asciinema v2 recording (.cast) to stdout
-  cloud         Cloud sync (status|download)
+  cloud         Cloud sync (status|plan|download|setup)
 
 Options:
   --help        Show this help
@@ -742,9 +743,50 @@ async fn run_replay(argv: Vec<String>) -> Result<i32, String> {
 
 async fn run_cloud(argv: Vec<String>) -> Result<i32, String> {
     let Some(sub) = argv.first() else {
-        return Err("Usage: yaet cloud status|download".into());
+        return Err("Usage: yaet cloud status|plan|download|setup".into());
     };
-    let key = match parse_master_key_flag(&argv[1..]) {
+    let args = &argv[1..];
+    let mut explicit_key = None;
+    let mut force_remote = false;
+    let mut force = false;
+    let mut url: Option<String> = None;
+    let mut login: Option<String> = None;
+    let mut password: Option<String> = None;
+    let mut password_stdin = false;
+    let mut items: Option<Vec<String>> = None;
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--master-key" => {
+                i += 1;
+                explicit_key = args.get(i).cloned();
+            }
+            "--force-remote" => force_remote = true,
+            "--force" => force = true,
+            "--url" => {
+                i += 1;
+                url = args.get(i).cloned();
+            }
+            "--login" => {
+                i += 1;
+                login = args.get(i).cloned();
+            }
+            "--password" => {
+                i += 1;
+                password = args.get(i).cloned();
+            }
+            "--password-stdin" => password_stdin = true,
+            "--items" => {
+                i += 1;
+                items = args
+                    .get(i)
+                    .map(|s| s.split(',').map(str::to_string).collect::<Vec<_>>());
+            }
+            other => return Err(format!("Unknown option: {other}")),
+        }
+        i += 1;
+    }
+    let key = match explicit_key {
         Some(explicit) => explicit,
         None => {
             let (key, source) = resolve_key(None)?;
@@ -752,38 +794,124 @@ async fn run_cloud(argv: Vec<String>) -> Result<i32, String> {
             key
         }
     };
-    let cloud_path = config_dir().join(yaet_core::CLOUD_JSON);
-    if !cloud_path.exists() {
-        return Err("No cloud.json found — configure cloud sync in the GUI first.".into());
-    }
-    let raw = std::fs::read_to_string(&cloud_path).map_err(|e| e.to_string())?;
-    let plain = yaet_cipher::decrypt_string(raw.trim(), &key).map_err(|_| "cloud.json: decrypt failed (wrong master key?)".to_string())?;
-    let cloud: Value = serde_json::from_str(&plain).map_err(|e| e.to_string())?;
+    let dir = config_dir();
     match sub.as_str() {
         "status" => {
-            let url = cloud.get("url").and_then(Value::as_str).unwrap_or("");
-            let masked = mask_url(url);
-            println!("cloud sync configured: {}", if masked.is_empty() { "(no url)" } else { masked.as_str() });
+            let (config, cloud) = yaet_ops::cloud::load_cloud_settings(&dir, &key)?;
+            println!("Config dir: {}", dir.display());
+            println!("URL: {}", config.masked_url());
+            println!("Login: {}", if config.login.is_empty() { "(none)" } else { config.login.as_str() });
+            println!("Items: {}", if config.items.is_empty() { "(none)".to_string() } else { config.items.join(", ") });
+            for (name, path) in yaet_ops::cloud::json_files_for_items(&dir, &config.items) {
+                println!("  {} {name}", if path.exists() { "[local] " } else { "[missing]" });
+            }
+            if cloud.get("proxyId").and_then(Value::as_str).is_some_and(|s| !s.is_empty()) {
+                println!("Proxy: {}", cloud.get("proxyId").and_then(Value::as_str).unwrap_or(""));
+            }
             Ok(0)
         }
-        other => Err(format!("Unknown cloud subcommand: {other} (status|download)")),
+        "plan" => {
+            let (config, cloud) = yaet_ops::cloud::load_cloud_settings(&dir, &key)?;
+            let config = resolve_cloud_credentials(config, &cloud, &key, &dir);
+            let plan = yaet_ops::cloud::plan(&config, &dir)?;
+            for file in &plan.files {
+                println!("  {:<12} {}", file.state, file.name);
+            }
+            if !plan.diverged.is_empty() {
+                eprintln!(
+                    "  diverged: {} (choose --force-remote to replace local, or push from the GUI to replace remote)",
+                    plan.diverged.join(", ")
+                );
+            }
+            Ok(0)
+        }
+        "download" => {
+            let (config, cloud) = yaet_ops::cloud::load_cloud_settings(&dir, &key)?;
+            let config = resolve_cloud_credentials(config, &cloud, &key, &dir);
+            let strategy = if force_remote {
+                Some(yaet_ops::cloud::STRATEGY_FORCE_REMOTE)
+            } else {
+                None
+            };
+            let response = yaet_ops::cloud::download(&config, &dir, strategy);
+            for line in &response.ok {
+                println!("  {line}");
+            }
+            for line in &response.ko {
+                eprintln!("  {line}");
+            }
+            Ok(if response.succeed { 0 } else { 1 })
+        }
+        "setup" => {
+            let url = url.ok_or("cloud setup requires --url <git-url>")?;
+            let login = login.unwrap_or_default();
+            let password = if password_stdin {
+                let mut buf = String::new();
+                std::io::stdin()
+                    .read_to_string(&mut buf)
+                    .map_err(|e| e.to_string())?;
+                buf.trim_end_matches(['\r', '\n']).to_string()
+            } else {
+                password.unwrap_or_default()
+            };
+            let cloud_path = dir.join(yaet_core::CLOUD_JSON);
+            if cloud_path.exists() && !force {
+                return Err("cloud.json already exists — pass --force to overwrite".into());
+            }
+            let items = items.unwrap_or_else(|| {
+                vec![
+                    "Setting".into(),
+                    "Profile".into(),
+                    "Secret".into(),
+                    "Proxy".into(),
+                    "Tunnel".into(),
+                ]
+            });
+            let value = json!({
+                "url": url,
+                "items": items,
+                "authType": "login",
+                "login": login,
+                "password": password,
+                "secretId": "",
+                "revision": 0,
+                "version": "",
+                "compatibleVersion": "",
+                "schemaVersion": yaet_core::CONFIG_SCHEMA_VERSION,
+            });
+            let cipher = yaet_cipher::encrypt_string(&value.to_string(), &key)
+                .map_err(|e| e.to_string())?;
+            std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+            let store = ConfigStore::new(&dir);
+            store.save_text(yaet_core::CLOUD_JSON, &cipher).map_err(|e| e.to_string())?;
+            println!("cloud.json written ({})", dir.join(yaet_core::CLOUD_JSON).display());
+            Ok(0)
+        }
+        other => Err(format!("Unknown cloud subcommand: {other} (status|plan|download|setup)")),
     }
 }
 
-fn mask_url(url: &str) -> String {
-    if let Some(scheme_end) = url.find("://") {
-        let rest = &url[scheme_end + 3..];
-        if let Some(at) = rest.find('@') {
-            let auth = &rest[..at];
-            if let Some(colon) = auth.find(':') {
-                return format!(
-                    "{}{}:****@{}",
-                    &url[..scheme_end + 3],
-                    &auth[..colon],
-                    &rest[at + 1..]
-                );
-            }
-        }
+fn resolve_cloud_credentials(
+    config: yaet_ops::cloud::CloudConfig,
+    cloud: &Value,
+    key: &str,
+    dir: &Path,
+) -> yaet_ops::cloud::CloudConfig {
+    if !config.login.is_empty() || !config.password.is_empty() {
+        return config;
     }
-    url.to_string()
+    let Ok(raw) = std::fs::read_to_string(dir.join(yaet_core::SECRETS_JSON)) else {
+        return config;
+    };
+    let Ok(plain) = yaet_cipher::decrypt_string(raw.trim(), key) else {
+        return config;
+    };
+    let Ok(secrets) = serde_json::from_str::<Value>(&plain) else {
+        return config;
+    };
+    match yaet_ops::cloud::credential_from_secret(cloud, Some(&secrets)) {
+        Some((login, password)) => config.with_credentials(login, password),
+        None => config,
+    }
 }
+

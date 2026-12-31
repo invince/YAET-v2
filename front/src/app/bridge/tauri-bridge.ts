@@ -712,6 +712,14 @@ function compatSend(channel: string, data?: unknown): void {
         });
       break;
     }
+    case 'cloud.upload':
+      return await invoke('cloud_upload', { data: payload, strategy: payload?.['strategy'] });
+    case 'cloud.download':
+      return await invoke('cloud_download', { data: payload, strategy: payload?.['strategy'] });
+    case 'setting.backup':
+      return await invoke('setting_backup', { items: Array.from((payload?.['items'] ?? []) as string[]) });
+    case 'setting.backup.restore':
+      return await invoke('setting_backup_restore');
     case 'open-url': {
       const url = String(payload['url'] ?? '');
       if (url) void invoke('open_native_url', { url }).catch(() => undefined);

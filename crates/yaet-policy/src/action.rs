@@ -251,6 +251,7 @@ pub fn entry_verb(tool: &str) -> Option<Verb> {
         | "plugins.enable"
         | "plugins.disable"
         | "tunnels.save"
+        | "cloud.plan"
         | "local-file.save-temp" => FilesWrite,
         "secrets.reload"
         | "proxies.reload"

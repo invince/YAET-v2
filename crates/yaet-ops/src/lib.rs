@@ -5,6 +5,8 @@
 //! profile/credential resolution, file-explorer sessions, tunnel lifecycle and
 //! terminal (PTY) session management live here.
 
+pub mod backup;
+pub mod cloud;
 pub mod file_explorer;
 pub mod pty;
 pub mod rdp;

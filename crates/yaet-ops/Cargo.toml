@@ -10,6 +10,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio = { version = "1", features = ["macros", "rt", "sync", "time"] }
 yaet-connectors = { path = "../yaet-connectors" }
+yaet-cipher = { path = "../yaet-cipher" }
 yaet-core = { path = "../yaet-core" }
 yaet-keyring = { path = "../yaet-keyring" }
 yaet-session = { path = "../yaet-session" }
@@ -17,6 +18,7 @@ yaet-tools = { path = "../yaet-tools" }
 sha1 = "0.10"
 sha2 = "0.10"
 tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "logging", "tls12"] }
+zip = { version = "9.10.1", default-features = false, features = ["deflate"] }
 
 [dev-dependencies]
 tempfile = "3"

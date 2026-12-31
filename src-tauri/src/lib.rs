@@ -5,6 +5,7 @@ pub mod ai_commands;
 
 pub mod approval_bridge;
 pub mod audit;
+pub mod cloud;
 pub mod support;
 pub mod rdp;
 pub mod vnc;
@@ -566,7 +567,7 @@ async fn known_hosts_import() -> Result<serde_json::Value, String> {
 
 
 
-fn pick_file(title: &str) -> Option<String> {
+pub(crate) fn pick_file(title: &str) -> Option<String> {
     #[cfg(target_os = "linux")]
     {
         for (program, args) in [
@@ -1702,6 +1703,132 @@ async fn open_native_url(url: String) -> Result<(), String> {
 
 
 
+fn cloud_upload_inner(payload: Value) -> Value {
+    crate::cloud::upload(payload)
+}
+
+#[tauri::command]
+async fn cloud_upload(data: Value, strategy: Option<String>) -> Result<Value, String> {
+    crate::audit::run_command::<_, _, Value, String>(
+        "cloud.upload",
+        serde_json::json!({ "strategy": strategy }),
+        move || async move {
+            let mut payload = data;
+            if let (Some(strategy), Some(obj)) = (strategy, payload.as_object_mut()) {
+                obj.insert("strategy".into(), Value::String(strategy));
+            }
+            Ok(cloud_upload_inner(payload))
+        },
+    )
+    .await
+}
+
+fn cloud_download_inner(payload: Value) -> Value {
+    crate::cloud::download(payload)
+}
+
+#[tauri::command]
+async fn cloud_download(data: Value, strategy: Option<String>) -> Result<Value, String> {
+    crate::audit::run_command::<_, _, Value, String>(
+        "cloud.download",
+        serde_json::json!({ "strategy": strategy }),
+        move || async move {
+            let mut payload = data;
+            if let (Some(strategy), Some(obj)) = (strategy, payload.as_object_mut()) {
+                obj.insert("strategy".into(), Value::String(strategy));
+            }
+            Ok(cloud_download_inner(payload))
+        },
+    )
+    .await
+}
+
+fn cloud_plan_inner(payload: Value) -> Value {
+    crate::cloud::plan(payload)
+}
+
+#[tauri::command]
+async fn cloud_plan(data: Value) -> Result<Value, String> {
+    crate::audit::run_command::<_, _, Value, String>(
+        "cloud.plan",
+        serde_json::json!({}),
+        move || async move { Ok(cloud_plan_inner(data)) },
+    )
+    .await
+}
+
+fn cloud_status_inner() -> Result<Value, String> {
+    crate::cloud::status()
+}
+
+#[tauri::command]
+async fn cloud_status() -> Result<Value, String> {
+    crate::audit::run_command::<_, _, Value, String>(
+        "cloud.status",
+        serde_json::json!({}),
+        move || async move { cloud_status_inner() },
+    )
+    .await
+}
+
+fn setting_backup_inner(items: Vec<String>) -> Value {
+    let default_name = format!("yaet-backup-{}.zip", "settings");
+    match crate::cloud::choose_save_path(&default_name) {
+        Some(path) => crate::cloud::backup_archive(items, &path),
+        None => serde_json::json!({"succeed": false, "ok": [], "ko": ["cancelled"]}),
+    }
+}
+
+#[tauri::command]
+async fn setting_backup(items: Vec<String>) -> Result<Value, String> {
+    crate::audit::run_command::<_, _, Value, String>(
+        "setting.backup",
+        serde_json::json!({ "items": items }),
+        move || async move { Ok(setting_backup_inner(items)) },
+    )
+    .await
+}
+
+fn setting_backup_restore_inner() -> Value {
+    match crate::cloud::choose_open_path() {
+        Some(path) => crate::cloud::restore_archive(&path),
+        None => serde_json::json!({"succeed": false, "ok": [], "ko": ["cancelled"]}),
+    }
+}
+
+#[tauri::command]
+async fn setting_backup_restore() -> Result<Value, String> {
+    crate::audit::run_command::<_, _, Value, String>(
+        "setting.backup.restore",
+        serde_json::json!({}),
+        move || async move { Ok(setting_backup_restore_inner()) },
+    )
+    .await
+}
+
+// Persist a settings backup directly to a given path (headless/tests; the
+// GUI uses the picker above). No separate audit entry: it is the same
+// operation as setting.backup, which the command wrapper already audits.
+#[tauri::command]
+async fn setting_backup_to_path(items: Vec<String>, path: String) -> Result<Value, String> {
+    crate::audit::run_command::<_, _, Value, String>(
+        "setting.backup",
+        serde_json::json!({ "items": items }),
+        move || async move { Ok(crate::cloud::backup_archive(items, &path)) },
+    )
+    .await
+}
+
+#[tauri::command]
+async fn setting_backup_restore_from_path(path: String) -> Result<Value, String> {
+    crate::audit::run_command::<_, _, Value, String>(
+        "setting.backup.restore",
+        serde_json::json!({}),
+        move || async move { Ok(crate::cloud::restore_archive(&path)) },
+    )
+    .await
+}
+
 pub fn run() {
     let recorder = RecorderState {
         registry: Arc::new(SessionRecorderRegistry::new(
@@ -1780,7 +1907,15 @@ pub fn run() {
             local_file_read,
             local_file_watch,
             local_file_unwatch,
-            open_native_url
+            open_native_url,
+            cloud_upload,
+            cloud_download,
+            cloud_plan,
+            cloud_status,
+            setting_backup,
+            setting_backup_restore,
+            setting_backup_to_path,
+            setting_backup_restore_from_path
         ])
         .run(tauri::generate_context!())
         .expect("error while running YAET2");
