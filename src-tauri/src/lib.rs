@@ -102,6 +102,10 @@ fn node_platform() -> &'static str {
 }
 
 fn open_devtools_inner(app: AppHandle) {
+    // DevTools are only available in development builds.
+    if !tauri::is_dev() {
+        return;
+    }
     if let Some(window) = app.get_webview_window("main") {
         window.open_devtools();
     }
@@ -1994,14 +1998,20 @@ pub fn run() {
             yaet_core::app_config_path().join("recordings"),
         )),
     };
-    tauri::Builder::default()
+    let mut builder = tauri::Builder::default()
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
-        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
-        .menu(|app| crate::desktop::build_menu(app))
-        .on_menu_event(|app, event| crate::desktop::handle_menu_event(app, event.id.as_ref()))
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build());
+    // The application menu (including Reload/DevTools) is a development aid;
+    // production builds have no menu bar.
+    if tauri::is_dev() {
+        builder = builder
+            .menu(|app| crate::desktop::build_menu(app))
+            .on_menu_event(|app, event| crate::desktop::handle_menu_event(app, event.id.as_ref()));
+    }
+    builder
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 if let Some(state) = window.app_handle().try_state::<std::sync::Arc<crate::desktop::DesktopState>>() {
