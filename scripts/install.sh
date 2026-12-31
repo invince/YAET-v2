@@ -2,6 +2,7 @@
 
 # YAET2 (Yet Another Endpoint Toolkit) Linux installer
 # Installs latest AppImage release, desktop entry, and yaet2 CLI symlink.
+# Usage: install.sh [tag]   (no tag = newest published release, including betas)
 
 set -euo pipefail
 
@@ -26,18 +27,50 @@ mkdir -p "$HOME/.local/bin"
 mkdir -p "$HOME/.local/share/applications"
 mkdir -p "$HOME/.local/share/icons"
 
-echo "Fetching latest release information from GitHub..."
-RELEASE_JSON=$(curl -fsSL "https://api.github.com/repos/${REPO}/releases/latest")
+echo "Fetching release information from GitHub..."
+REQUESTED_TAG="${1:-}"
+
+if [ -n "$REQUESTED_TAG" ]; then
+  RELEASE_JSON=$(curl -fsSL "https://api.github.com/repos/${REPO}/releases/tags/${REQUESTED_TAG}") || true
+else
+  # /releases/latest skips prereleases, so beta-only repos 404 there.
+  # List releases and take the newest published (non-draft) entry instead.
+  LIST_JSON=$(curl -fsSL "https://api.github.com/repos/${REPO}/releases?per_page=20") || true
+  if command -v python3 >/dev/null 2>&1; then
+    TAG=$(printf '%s' "$LIST_JSON" | python3 -c 'import json,sys
+releases = [r for r in json.load(sys.stdin) if not r.get("draft")]
+print(releases[0]["tag_name"] if releases else "")')
+  elif command -v jq >/dev/null 2>&1; then
+    TAG=$(printf '%s' "$LIST_JSON" | jq -r '[.[] | select(.draft|not)][0].tag_name // empty')
+  else
+    echo -e "${RED}Error: python3 or jq is required to read the release list.${NC}"
+    exit 1
+  fi
+  if [ -z "$TAG" ]; then
+    echo -e "${RED}Error: No releases found for ${REPO}.${NC}"
+    echo -e "Check: https://github.com/${REPO}/releases"
+    exit 1
+  fi
+  RELEASE_JSON=$(curl -fsSL "https://api.github.com/repos/${REPO}/releases/tags/${TAG}") || true
+fi
 
 if echo "$RELEASE_JSON" | grep -q '"message":[[:space:]]*"Not Found"'; then
-  echo -e "${RED}Error: No releases found for ${REPO}.${NC}"
+  echo -e "${RED}Error: Release ${REQUESTED_TAG} not found for ${REPO}.${NC}"
   echo -e "Check: https://github.com/${REPO}/releases"
   exit 1
 fi
 
 TAG=$(echo "$RELEASE_JSON" | grep -m 1 '"tag_name":' | sed -E 's/.*"([^"]+)".*/\1/')
 
-LATEST_RELEASE_URL=$(echo "$RELEASE_JSON" | grep "browser_download_url" | grep -i "\\.AppImage" | grep -v "\\.sig" | cut -d '"' -f 4 | head -n 1)
+# Releases ship per-arch AppImages (…_aarch64.AppImage / …_amd64.AppImage);
+# pick the one matching this machine instead of the first in the list.
+case "$(uname -m)" in
+  aarch64|arm64) ARCH_PATTERN='aarch64|arm64' ;;
+  x86_64|amd64)  ARCH_PATTERN='x86_64|amd64|x64' ;;
+  *) echo -e "${RED}Error: unsupported CPU architecture: $(uname -m)${NC}"; exit 1 ;;
+esac
+
+LATEST_RELEASE_URL=$(echo "$RELEASE_JSON" | grep "browser_download_url" | grep -i "\.AppImage" | grep -v "\.sig" | grep -Ei "$ARCH_PATTERN" | cut -d '"' -f 4 | head -n 1)
 
 if [ -z "$LATEST_RELEASE_URL" ] || [[ "$LATEST_RELEASE_URL" == *"null"* ]]; then
   echo -e "${RED}Error: Could not find an AppImage for release ${TAG}.${NC}"

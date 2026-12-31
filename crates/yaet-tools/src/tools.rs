@@ -16,10 +16,17 @@ pub enum ToolKind {
     ScpReadFile,
     ScpWriteFile,
     ScpDeleteFile,
+    ScpDeleteFiles,
     ScpStat,
     ScpRename,
+    ScpRenameFile,
     ScpMkdir,
+    ScpCreateFolder,
     ScpChmod,
+    ScpCopyFiles,
+    ScpMoveFiles,
+    ScpDownloadFile,
+    ScpSearchFiles,
     LocalExecute,
     ExecDetach,
     ExecRead,
@@ -306,6 +313,102 @@ pub fn shared_tool_definitions() -> Vec<Tool> {
             kind: ToolKind::ScpChmod,
         },
         Tool {
+            name: "scp_delete_files",
+            description: "Delete files or folders on a remote server via SFTP/SCP using a saved profile (v1 AI-compatible batch form).",
+            input_schema: scp_schema(
+                json!({
+                    "path": { "type": "string", "description": "Parent directory path" },
+                    "items": {
+                        "type": "array",
+                        "description": "Items to delete, each with name and type (file/folder)",
+                        "items": { "type": "object", "properties": {
+                            "name": { "type": "string" },
+                            "type": { "type": "string", "enum": ["file", "folder"] }
+                        }, "required": ["name"] }
+                    }
+                }),
+                &["path", "items"],
+            ),
+            kind: ToolKind::ScpDeleteFiles,
+        },
+        Tool {
+            name: "scp_rename_file",
+            description: "Rename a file or folder on a remote server via SFTP/SCP using a saved profile (v1 AI-compatible form).",
+            input_schema: scp_schema(
+                json!({
+                    "path": { "type": "string", "description": "Parent directory path" },
+                    "name": { "type": "string", "description": "Current file/folder name" },
+                    "newName": { "type": "string", "description": "New file/folder name" }
+                }),
+                &["path", "name", "newName"],
+            ),
+            kind: ToolKind::ScpRenameFile,
+        },
+        Tool {
+            name: "scp_create_folder",
+            description: "Create a new folder on a remote server via SFTP/SCP using a saved profile (v1 AI-compatible form).",
+            input_schema: scp_schema(
+                json!({
+                    "path": { "type": "string", "description": "Parent directory path" },
+                    "name": { "type": "string", "description": "New folder name" }
+                }),
+                &["path", "name"],
+            ),
+            kind: ToolKind::ScpCreateFolder,
+        },
+        Tool {
+            name: "scp_copy_files",
+            description: "Copy files or folders on a remote server via SFTP using a saved profile.",
+            input_schema: scp_schema(
+                json!({
+                    "path": { "type": "string", "description": "Source directory path" },
+                    "names": { "type": "array", "items": { "type": "string" }, "description": "File/folder names to copy" },
+                    "targetPath": { "type": "string", "description": "Target directory path" }
+                }),
+                &["path", "names", "targetPath"],
+            ),
+            kind: ToolKind::ScpCopyFiles,
+        },
+        Tool {
+            name: "scp_move_files",
+            description: "Move files or folders on a remote server via SFTP using a saved profile.",
+            input_schema: scp_schema(
+                json!({
+                    "path": { "type": "string", "description": "Source directory path" },
+                    "names": { "type": "array", "items": { "type": "string" }, "description": "File/folder names to move" },
+                    "targetPath": { "type": "string", "description": "Target directory path" }
+                }),
+                &["path", "names", "targetPath"],
+            ),
+            kind: ToolKind::ScpMoveFiles,
+        },
+        Tool {
+            name: "scp_download_file",
+            description: "Download a remote file via SFTP and return it as base64 content.",
+            input_schema: scp_schema(
+                json!({
+                    "path": { "type": "string", "description": "Remote file path" },
+                    "localPath": { "type": "string", "description": "Optional local path (not written in v2 agent mode; content is returned as base64)." }
+                }),
+                &["path"],
+            ),
+            kind: ToolKind::ScpDownloadFile,
+        },
+        Tool {
+            name: "scp_search_files",
+            description: "Search for files on a remote server via SFTP using a saved profile (wildcard * supported).",
+            input_schema: scp_schema(
+                json!({
+                    "path": { "type": "string", "description": "Directory path to search in", "default": "/" },
+                    "searchString": { "type": "string", "description": "Search pattern (supports * wildcard)" },
+                    "caseSensitive": { "type": "boolean", "description": "Case-sensitive match (default false)", "default": false },
+                    "showHiddenItems": { "type": "boolean", "description": "Include hidden files (default false)", "default": false }
+                }),
+                &["path", "searchString"],
+            ),
+            kind: ToolKind::ScpSearchFiles,
+        },
+        Tool {
             name: "local_execute",
             description: "Execute a command on the local machine. Returns {ok, exitCode, stdout, stderr, truncated, totalBytes}; a nonzero exit code is NOT an error (ok stays true).",
             input_schema: plain_schema(
@@ -540,10 +643,17 @@ async fn dispatch(kind: ToolKind, ctx: &ToolContext, args: Value) -> Result<Valu
         | ToolKind::ScpReadFile
         | ToolKind::ScpWriteFile
         | ToolKind::ScpDeleteFile
+        | ToolKind::ScpDeleteFiles
         | ToolKind::ScpStat
         | ToolKind::ScpRename
+        | ToolKind::ScpRenameFile
         | ToolKind::ScpMkdir
-        | ToolKind::ScpChmod => {
+        | ToolKind::ScpCreateFolder
+        | ToolKind::ScpChmod
+        | ToolKind::ScpCopyFiles
+        | ToolKind::ScpMoveFiles
+        | ToolKind::ScpDownloadFile
+        | ToolKind::ScpSearchFiles => {
             assert_profile_connection_args(&args)?;
             let config = resolve_agent_profile_config(&args, ctx)?;
             match kind {
@@ -553,10 +663,17 @@ async fn dispatch(kind: ToolKind, ctx: &ToolContext, args: Value) -> Result<Valu
                 ToolKind::ScpReadFile => Ok(remote::scp_read_file(ctx, &config, &args).await),
                 ToolKind::ScpWriteFile => Ok(remote::scp_write_file(ctx, &config, &args).await),
                 ToolKind::ScpDeleteFile => Ok(remote::scp_delete_file(ctx, &config, &args).await),
+                ToolKind::ScpDeleteFiles => Ok(remote::scp_delete_files(ctx, &config, &args).await),
                 ToolKind::ScpStat => Ok(remote::scp_stat(ctx, &config, &args).await),
                 ToolKind::ScpRename => Ok(remote::scp_rename(ctx, &config, &args).await),
+                ToolKind::ScpRenameFile => Ok(remote::scp_rename_file(ctx, &config, &args).await),
                 ToolKind::ScpMkdir => Ok(remote::scp_mkdir(ctx, &config, &args).await),
+                ToolKind::ScpCreateFolder => Ok(remote::scp_create_folder(ctx, &config, &args).await),
                 ToolKind::ScpChmod => Ok(remote::scp_chmod(ctx, &config, &args).await),
+                ToolKind::ScpCopyFiles => Ok(remote::scp_copy_files(ctx, &config, &args).await),
+                ToolKind::ScpMoveFiles => Ok(remote::scp_move_files(ctx, &config, &args).await),
+                ToolKind::ScpDownloadFile => Ok(remote::scp_download_file(ctx, &config, &args).await),
+                ToolKind::ScpSearchFiles => Ok(remote::scp_search_files(ctx, &config, &args).await),
                 _ => unreachable!(),
             }
         }

@@ -65,7 +65,9 @@
     }
   }
 
+  const calls = [];
   const handlers = {
+    tunnels_resolve_approval: (_args) => null,
     app_info: () => ({
       name: 'YAET2',
       version: '8.3.0',
@@ -278,6 +280,7 @@
       return null;
     }
     if (cmd.startsWith('plugin:')) return null;
+    calls.push({ cmd, args: plain(args || {}) });
     const handler = handlers[cmd];
     if (!handler) {
       return Promise.reject({ code: 'MOCK_UNIMPLEMENTED', message: `mock shell has no handler for '${cmd}'` });
@@ -315,6 +318,7 @@
 
   window.__YAET_MOCK__ = {
     config,
+    calls,
     seedMasterKey(key) {
       config.masterKey = key;
       config.keyringUnlocked = true;
@@ -323,6 +327,8 @@
     seedSettings(settings) {
       config.settings = settings;
     },
-    calls: [],
+    emit(event, payload) {
+      emitEvent(event, payload);
+    },
   };
 })();

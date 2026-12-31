@@ -155,4 +155,53 @@ test.describe('renderer mock-shell regression (all platforms)', () => {
     const savedTheme = await page.evaluate(() => (window as any).__YAET_MOCK__.config.settings?.ui?.theme);
     expect(typeof savedTheme).toBe('string');
   });
+
+  test('tunnel public-bind approval bridge shows dialog and resolves via tauri command', async ({page}) => {
+    await bootstrapPage(page, {seedMasterKey: true});
+    await page.evaluate(() => {
+      // Bridge listens on tauriEventName('policy.approval-pending') => yaet://policy_approval-pending
+      (window as any).__YAET_MOCK__.emit('yaet://policy_approval-pending', {
+        kind: 'tunnel',
+        requestId: 'req-tunnel-1',
+        tunnelId: 't1',
+        tunnelName: 'Public SSH',
+        srcIP: '203.0.113.9',
+        srcPort: 54321,
+        dstPort: 2222,
+      });
+    });
+    const dialog = page.locator('mat-dialog-container');
+    await dialog.waitFor({timeout: 10000});
+    await expect(dialog).toContainText('Public SSH');
+    await expect(dialog).toContainText('203.0.113.9');
+    // Deny then approve-once in a second request to cover both outcomes.
+    await dialog.getByRole('button').filter({hasText: /Deny|拒绝/i}).click();
+    await expect(dialog).toBeHidden({timeout: 5000});
+
+    await page.evaluate(() => {
+      (window as any).__YAET_MOCK__.emit('yaet://policy_approval-pending', {
+        kind: 'tunnel',
+        requestId: 'req-tunnel-2',
+        tunnelId: 't1',
+        tunnelName: 'Public SSH',
+        srcIP: '198.51.100.7',
+        srcPort: 40000,
+        dstPort: 2222,
+      });
+    });
+    const dialog2 = page.locator('mat-dialog-container');
+    await dialog2.waitFor({timeout: 10000});
+    await dialog2.getByRole('button').filter({hasText: /Allow once|允许一次|Once/i}).click();
+    await expect(dialog2).toBeHidden({timeout: 5000});
+
+    await expect.poll(async () => page.evaluate(() => {
+      return (window as any).__YAET_MOCK__.calls
+        .filter((c: any) => c.cmd === 'tunnels_resolve_approval');
+    }), {timeout: 5000}).toHaveLength(2);
+
+    const calls = await page.evaluate(() => (window as any).__YAET_MOCK__.calls
+      .filter((c: any) => c.cmd === 'tunnels_resolve_approval'));
+    expect(calls[0].args).toMatchObject({requestId: 'req-tunnel-1', approved: false, trustSource: false});
+    expect(calls[1].args).toMatchObject({requestId: 'req-tunnel-2', approved: true, trustSource: false});
+  });
 });

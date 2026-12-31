@@ -373,11 +373,9 @@ pub async fn plugins_frame_session(app: AppHandle, plugin_id: String) -> Result<
         json!({ "plugin_id": plugin_id }),
         move || async move {
             let state = state(&app)?;
-            let is_known = state
-                .host
-                .list()
-                .into_iter()
-                .any(|p| p.id == plugin_id && p.source == "external");
+            let is_known = state.host.list().into_iter().any(|p| {
+                p.id == plugin_id && p.source == "external" && p.enabled
+            });
             if plugin_id.is_empty()
                 || plugin_id.len() > 64
                 || !plugin_id
@@ -578,9 +576,18 @@ pub async fn plugins_rpc_send(app: AppHandle, request: Value) -> Result<Value, S
 }
 
 /// Reject requests for an external plugin's frontend when its code is not the
-/// pinned one. Wired into the `yaet-plugin://` protocol handler.
+/// pinned one, or when the plugin is not an enabled external plugin. Wired into
+/// the `yaet-plugin://` protocol handler.
 pub fn serve_frontend(app: &AppHandle, plugin_id: &str, file: &str) -> Option<(String, Vec<u8>)> {
     let state = app.try_state::<PluginRuntimeState>()?;
+    let enabled_external = state
+        .host
+        .list()
+        .into_iter()
+        .any(|p| p.id == plugin_id && p.source == "external" && p.enabled);
+    if !enabled_external {
+        return None;
+    }
     match file {
         "index.html" => Some((
             "text/html; charset=utf-8".to_string(),

@@ -6,7 +6,7 @@
 //!
 //! Measures the Rust WebSocket proxy path only (WS handshake, RFB banner
 //! first-byte, handshake round-trips). noVNC rendering/decoding happens in the
-//! WebView and is not measured here; see docs/m6-benchmark.md for what this
+//! WebView and is not measured here; see docs/migration/m6-benchmark.md for what this
 //! does and does not cover.
 
 use std::sync::{Arc, Mutex};

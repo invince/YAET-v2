@@ -55,9 +55,9 @@ fn ssh_profile(id: &str, name: &str, host: &str) -> Value {
 #[test]
 fn shared_tool_table_has_profile_only_schemas() {
     let tools = shared_tool_definitions();
-    assert_eq!(tools.len(), 42);
+    assert_eq!(tools.len(), 49);
     let names: std::collections::HashSet<&str> = tools.iter().map(|t| t.name).collect();
-    assert_eq!(names.len(), 42, "duplicate tool names");
+    assert_eq!(names.len(), 49, "duplicate tool names");
     assert!(names.contains("local_execute"));
     assert!(names.contains("yaet_profiles"));
     assert!(names.contains("yaet_known_hosts"));
@@ -65,6 +65,14 @@ fn shared_tool_table_has_profile_only_schemas() {
     assert!(names.contains("scp_chmod"));
     assert!(names.contains("ftp_list_files"));
     assert!(names.contains("samba_list_files"));
+    // v1 AI-compat SCP convenience/batch tools
+    assert!(names.contains("scp_delete_files"));
+    assert!(names.contains("scp_rename_file"));
+    assert!(names.contains("scp_create_folder"));
+    assert!(names.contains("scp_copy_files"));
+    assert!(names.contains("scp_move_files"));
+    assert!(names.contains("scp_download_file"));
+    assert!(names.contains("scp_search_files"));
 
     let mut offenders = Vec::new();
     for tool in &tools {

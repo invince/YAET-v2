@@ -289,3 +289,50 @@ fn surfaces_reach_tool_registry_only_through_dispatch() {
         "surfaces must dispatch through tools::dispatch: {offenders:?}"
     );
 }
+
+#[test]
+fn plugin_frame_session_and_frontend_require_enabled_external_plugin() {
+    // A disabled (or unknown/bundled) plugin must not receive a frame token or
+    // have its frontend served: the iframe is a capability boundary, so serving
+    // code for a plugin the user did not enable would expose its UI surface.
+    let plugins = read("src-tauri/src/plugins.rs");
+    assert!(
+        plugins.contains("p.enabled"),
+        "plugins_frame_session must require the plugin to be enabled"
+    );
+    assert!(
+        plugins.contains("enabled_external"),
+        "serve_frontend must gate on an enabled external plugin"
+    );
+    // The protocol handler must only serve when the issued token matches.
+    let lib = read("src-tauri/src/lib.rs");
+    assert!(
+        lib.contains("state.frames.plugin_for(token, &plugin_id)"),
+        "yaet-plugin protocol must validate the frame token before serving"
+    );
+}
+
+#[test]
+fn plugin_rpc_denies_before_starting_runtime() {
+    // plugins.rpc must go through the manifest/channel gate (crown jewels +
+    // undeclared channel) before it can start or reach a sidecar.
+    let host = read("crates/yaet-plugin/src/host.rs");
+    let check = host.find("check_channel(plugin_id, manifest, kind, channel)").expect("rpc must check channel");
+    let ensure = host.find("ensure_runtime(plugin_id)").expect("rpc must start runtime");
+    assert!(check < ensure, "channel gate must run before ensure_runtime");
+    assert!(host.contains("\"PLUGIN_CHANNEL_FORBIDDEN\"") || read("crates/yaet-plugin/src/channels.rs").contains("PLUGIN_CHANNEL_FORBIDDEN"));
+}
+
+#[test]
+fn cloud_sync_never_includes_policy_or_grants() {
+    // policy.json lowers the floor and grants pre-approve on this machine;
+    // neither may ever be synced/backed up by cloud (pinned in v1 and v2).
+    let cloud = read("crates/yaet-ops/src/cloud.rs");
+    for needle in ["policy.json", "policy.grants.json"] {
+        assert!(cloud.contains(needle), "cloud.rs must mention {needle} in its deny/ignore list or test");
+    }
+    assert!(
+        cloud.contains("files_for_items_ignores_policy_and_unknowns"),
+        "cloud sync must pin the policy/grants exclusion regression test"
+    );
+}

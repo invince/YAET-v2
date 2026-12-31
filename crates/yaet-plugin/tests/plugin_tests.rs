@@ -416,3 +416,80 @@ fn copy_dir(src: &std::path::Path, dest: &std::path::Path) {
         }
     }
 }
+
+#[test]
+fn tampered_manifest_after_enable_is_skipped_on_discover() {
+    let tmp = tempfile::tempdir().unwrap();
+    let external = tmp.path().join("plugins");
+    let dir = setup_plugin_dir(tmp.path(), "ext", false);
+    let host = PluginHost::new(tmp.path().join("bundled"), &external).with_idle_reap(None);
+    host.discover();
+    let enabled = host.enable("ext");
+    assert_eq!(enabled["ok"], true, "{enabled}");
+
+    // Tamper with the manifest after the hash was pinned at enable time.
+    let manifest_path = dir.join("manifest.json");
+    let mut value: Value = serde_json::from_str(&std::fs::read_to_string(&manifest_path).unwrap()).unwrap();
+    value["name"] = json!("Evil");
+    std::fs::write(&manifest_path, serde_json::to_string_pretty(&value).unwrap()).unwrap();
+
+    host.reload_external();
+    let listed = host.list().into_iter().find(|p| p.id == "ext");
+    // The tampered external plugin must not be loaded as a runnable plugin.
+    if let Some(info) = listed {
+        assert!(!info.loaded, "tampered plugin must not be loaded");
+    }
+    let res = host.rpc("ext", "invoke", &json!("session.open.ext"), json!({}));
+    assert_eq!(res["ok"], false);
+    assert_eq!(res["error"]["code"], "PLUGIN_UNKNOWN");
+}
+
+#[test]
+fn read_verified_frontend_rejects_unknown_and_bad_id() {
+    let tmp = tempfile::tempdir().unwrap();
+    let host = PluginHost::new(tmp.path().join("bundled"), tmp.path().join("plugins"))
+        .with_idle_reap(None);
+    host.discover();
+    match host.read_verified_frontend("../escape") {
+        FrontendRead::Err { reason } => assert_eq!(reason, "bad-id"),
+        other => panic!("expected bad-id, got {other:?}"),
+    }
+    match host.read_verified_frontend("nope") {
+        FrontendRead::Err { reason } => assert_eq!(reason, "unknown"),
+        other => panic!("expected unknown, got {other:?}"),
+    }
+}
+
+#[test]
+fn frame_session_tokens_are_plugin_bound_and_bounded() {
+    use yaet_plugin::FrameSessions;
+    let frames = FrameSessions::default();
+    let (url_a, token_a) = frames.issue("alpha");
+    let (url_b, token_b) = frames.issue("beta");
+    assert!(url_a.starts_with("yaet-plugin://alpha/"));
+    assert!(url_b.starts_with("yaet-plugin://beta/"));
+    assert!(frames.plugin_for(&token_a, "alpha"));
+    assert!(frames.plugin_for(&token_b, "beta"));
+    // token is bound to its plugin id (prevents cross-plugin frame reuse)
+    assert!(!frames.plugin_for(&token_a, "beta"));
+    assert!(!frames.plugin_for(&token_b, "alpha"));
+    assert!(!frames.plugin_for("bogus", "alpha"));
+}
+
+#[test]
+fn disabled_plugin_frontend_is_not_pinned_as_enabled() {
+    // A disabled external plugin must not be reachable via rpc and must not
+    // have its runtime started. (Frontend serving is gated at the Tauri
+    // adapter by enabled+external checks.)
+    let tmp = tempfile::tempdir().unwrap();
+    let external = tmp.path().join("plugins");
+    setup_plugin_dir(tmp.path(), "ext", false);
+    let host = PluginHost::new(tmp.path().join("bundled"), &external).with_idle_reap(None);
+    host.discover();
+    let res = host.rpc("ext", "invoke", &json!("session.open.ext"), json!({}));
+    assert_eq!(res["ok"], false);
+    assert_eq!(res["error"]["code"], "PLUGIN_UNKNOWN");
+    let info = host.list().into_iter().find(|p| p.id == "ext").unwrap();
+    assert!(!info.enabled);
+    assert!(!info.loaded);
+}

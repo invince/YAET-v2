@@ -13,7 +13,7 @@
  * Prints one `BENCH ...` line per desktop with: connect ms, first-framebuffer
  * ms, non-background pixel count, canvas size, RSS (via /proc), and a second
  * sample after 2s (does the picture keep updating). The measured numbers are
- * recorded in docs/m6-benchmark.md.
+ * recorded in docs/migration/m6-benchmark.md.
  */
 
 import fs from 'node:fs';

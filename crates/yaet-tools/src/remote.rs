@@ -1108,6 +1108,312 @@ pub async fn scp_chmod(ctx: &ToolContext, config: &ResolvedSshConfig, args: &Val
     }
 }
 
+
+fn is_safe_name(name: &str) -> bool {
+    !name.is_empty() && name != "." && name != ".." && !name.contains('/') && !name.contains('\\')
+}
+
+fn invalid_name_error(name: &str) -> Value {
+    sftp_failure(
+        "NAME_INVALID",
+        "'name' must be a single path segment",
+        json!({"name": name, "hint": "Pass only a file/folder name (no /, \\, . or ..)."}),
+    )
+}
+
+pub async fn scp_delete_files(ctx: &ToolContext, config: &ResolvedSshConfig, args: &Value) -> Value {
+    let directory = match required_absolute_path(args.get("path")) {
+        Ok(path) => path,
+        Err(err) => return err,
+    };
+    let items = args.get("items").and_then(Value::as_array).cloned().unwrap_or_default();
+    if items.is_empty() {
+        return sftp_failure("INVALID_ARGUMENTS", "'items' must be a non-empty array", json!({"path": directory}));
+    }
+    let (connection, sftp) = match open_sftp(ctx, config).await {
+        Ok(pair) => pair,
+        Err(err) => return failure_envelope(&err),
+    };
+    let mut deleted = Vec::new();
+    let mut errors = Vec::new();
+    for item in items {
+        let name = item.get("name").and_then(Value::as_str).unwrap_or("");
+        if !is_safe_name(name) {
+            errors.push(json!({"name": name, "ok": false, "error": "NAME_INVALID"}));
+            continue;
+        }
+        let target = join_remote(&directory, name);
+        let is_folder = item.get("type").and_then(Value::as_str) == Some("folder");
+        let res = if is_folder {
+            sftp.remove_dir_recursive(&target).await
+        } else {
+            // Try file delete; if it's actually a dir, fall back to recursive.
+            match sftp.remove_file(&target).await {
+                Ok(()) => Ok(()),
+                Err(_) => sftp.remove_dir_recursive(&target).await,
+            }
+        };
+        match res {
+            Ok(()) => deleted.push(json!({"name": name, "path": target})),
+            Err(err) => errors.push(json!({"name": name, "path": target, "ok": false, "error": err.message})),
+        }
+    }
+    sftp.close().await;
+    connection.close().await;
+    json!({"ok": errors.is_empty(), "deleted": deleted, "errors": errors, "path": directory})
+}
+
+pub async fn scp_rename_file(ctx: &ToolContext, config: &ResolvedSshConfig, args: &Value) -> Value {
+    let directory = match required_absolute_path(args.get("path")) {
+        Ok(path) => path,
+        Err(err) => return err,
+    };
+    let name = args.get("name").and_then(Value::as_str).unwrap_or("");
+    let new_name = args.get("newName").and_then(Value::as_str).unwrap_or("");
+    if !is_safe_name(name) { return invalid_name_error(name); }
+    if !is_safe_name(new_name) { return invalid_name_error(new_name); }
+    let source = join_remote(&directory, name);
+    let target = join_remote(&directory, new_name);
+    let (connection, sftp) = match open_sftp(ctx, config).await {
+        Ok(pair) => pair,
+        Err(err) => return failure_envelope(&err),
+    };
+    let result = sftp.rename(&source, &target).await;
+    sftp.close().await;
+    connection.close().await;
+    match result {
+        Ok(()) => json!({"ok": true, "source": source, "target": target, "name": new_name}),
+        Err(err) => sftp_failure("RENAME_FAILED", format!("Failed to rename '{source}'"), json!({"source": source, "target": target, "hint": err.message})),
+    }
+}
+
+pub async fn scp_create_folder(ctx: &ToolContext, config: &ResolvedSshConfig, args: &Value) -> Value {
+    let directory = match required_absolute_path(args.get("path")) {
+        Ok(path) => path,
+        Err(err) => return err,
+    };
+    let name = args.get("name").and_then(Value::as_str).unwrap_or("");
+    if !is_safe_name(name) { return invalid_name_error(name); }
+    let target = join_remote(&directory, name);
+    let (connection, sftp) = match open_sftp(ctx, config).await {
+        Ok(pair) => pair,
+        Err(err) => return failure_envelope(&err),
+    };
+    let result = async {
+        match sftp.create_dir(&target).await {
+            Ok(()) => {}
+            Err(err) => {
+                // idempotent if already exists as dir
+                if let Ok(meta) = stat_or_failure(&sftp, &target).await {
+                    if meta.is_directory {
+                        return Ok(json!({"ok": true, "path": target, "created": false, "existed": true}));
+                    }
+                }
+                return Err(sftp_failure("MKDIR_FAILED", format!("Failed to create '{target}'"), json!({"path": target, "hint": err.message})));
+            }
+        }
+        Ok(json!({"ok": true, "path": target, "created": true}))
+    }.await;
+    sftp.close().await;
+    connection.close().await;
+    match result { Ok(v) | Err(v) => v }
+}
+
+async fn scp_copy_one(sftp: &SftpClient, source: &str, target: &str) -> Result<(), Value> {
+    let meta = stat_or_failure(sftp, source).await?;
+    if meta.is_directory {
+        let _ = sftp.create_dir(target).await; // best effort; may exist
+        let entries = sftp.list_dir(source).await.map_err(|err| {
+            sftp_failure("COPY_FAILED", format!("Failed to list '{source}'"), json!({"path": source, "hint": err.message}))
+        })?;
+        for entry in entries {
+            let name = entry.name.clone();
+            if name == "." || name == ".." { continue; }
+            let child_src = join_remote(source, &name);
+            let child_dst = join_remote(target, &name);
+            Box::pin(scp_copy_one(sftp, &child_src, &child_dst)).await?;
+        }
+        Ok(())
+    } else {
+        sftp.copy_file(source, target).await.map_err(|err| {
+            sftp_failure("COPY_FAILED", format!("Failed to copy '{source}' to '{target}'"), json!({"source": source, "target": target, "hint": err.message}))
+        })
+    }
+}
+
+pub async fn scp_copy_files(ctx: &ToolContext, config: &ResolvedSshConfig, args: &Value) -> Value {
+    let directory = match required_absolute_path(args.get("path")) {
+        Ok(path) => path,
+        Err(err) => return err,
+    };
+    let target_dir = match required_absolute_path(args.get("targetPath")) {
+        Ok(path) => path,
+        Err(err) => return err,
+    };
+    let names = args.get("names").and_then(Value::as_array).cloned().unwrap_or_default();
+    if names.is_empty() {
+        return sftp_failure("INVALID_ARGUMENTS", "'names' must be a non-empty array", json!({"path": directory}));
+    }
+    let (connection, sftp) = match open_sftp(ctx, config).await {
+        Ok(pair) => pair,
+        Err(err) => return failure_envelope(&err),
+    };
+    let mut copied = Vec::new();
+    let mut errors = Vec::new();
+    for n in names {
+        let name = n.as_str().unwrap_or("");
+        if !is_safe_name(name) { errors.push(json!({"name": name, "ok": false, "error": "NAME_INVALID"})); continue; }
+        let source = join_remote(&directory, name);
+        let target = join_remote(&target_dir, name);
+        match scp_copy_one(&sftp, &source, &target).await {
+            Ok(()) => copied.push(json!({"name": name, "source": source, "target": target})),
+            Err(err) => errors.push(json!({"name": name, "source": source, "target": target, "ok": false, "error": err})),
+        }
+    }
+    sftp.close().await;
+    connection.close().await;
+    json!({"ok": errors.is_empty(), "copied": copied, "errors": errors})
+}
+
+pub async fn scp_move_files(ctx: &ToolContext, config: &ResolvedSshConfig, args: &Value) -> Value {
+    let directory = match required_absolute_path(args.get("path")) {
+        Ok(path) => path,
+        Err(err) => return err,
+    };
+    let target_dir = match required_absolute_path(args.get("targetPath")) {
+        Ok(path) => path,
+        Err(err) => return err,
+    };
+    let names = args.get("names").and_then(Value::as_array).cloned().unwrap_or_default();
+    if names.is_empty() {
+        return sftp_failure("INVALID_ARGUMENTS", "'names' must be a non-empty array", json!({"path": directory}));
+    }
+    let (connection, sftp) = match open_sftp(ctx, config).await {
+        Ok(pair) => pair,
+        Err(err) => return failure_envelope(&err),
+    };
+    let mut moved = Vec::new();
+    let mut errors = Vec::new();
+    for n in names {
+        let name = n.as_str().unwrap_or("");
+        if !is_safe_name(name) { errors.push(json!({"name": name, "ok": false, "error": "NAME_INVALID"})); continue; }
+        let source = join_remote(&directory, name);
+        let target = join_remote(&target_dir, name);
+        match sftp.rename(&source, &target).await {
+            Ok(()) => moved.push(json!({"name": name, "source": source, "target": target})),
+            Err(err) => errors.push(json!({"name": name, "source": source, "target": target, "ok": false, "error": err.message})),
+        }
+    }
+    sftp.close().await;
+    connection.close().await;
+    json!({"ok": errors.is_empty(), "moved": moved, "errors": errors})
+}
+
+pub async fn scp_download_file(ctx: &ToolContext, config: &ResolvedSshConfig, args: &Value) -> Value {
+    let path = match required_absolute_path(args.get("path")) {
+        Ok(path) => path,
+        Err(err) => return err,
+    };
+    let (connection, sftp) = match open_sftp(ctx, config).await {
+        Ok(pair) => pair,
+        Err(err) => return failure_envelope(&err),
+    };
+    let result = async {
+        let metadata = stat_or_failure(&sftp, &path).await?;
+        if metadata.is_directory {
+            return Err(sftp_failure("PATH_IS_DIRECTORY", format!("Remote path '{path}' is a directory"), json!({"path": path})));
+        }
+        let bytes = sftp.read_all(&path, 8 * 1024 * 1024).await.map_err(|err| {
+            sftp_failure("READ_FAILED", format!("Failed to read '{path}'"), json!({"path": path, "hint": err.message}))
+        })?;
+        use base64::{Engine as _, engine::general_purpose::STANDARD};
+        Ok(json!({
+            "ok": true,
+            "path": path,
+            "contentBase64": STANDARD.encode(&bytes),
+            "bytes": bytes.len(),
+            "name": remote_base_name(&path),
+        }))
+    }.await;
+    sftp.close().await;
+    connection.close().await;
+    match result { Ok(v) | Err(v) => v }
+}
+
+fn wildcard_match(pattern: &str, text: &str, case_sensitive: bool) -> bool {
+    let (p, t) = if case_sensitive { (pattern.to_string(), text.to_string()) } else { (pattern.to_lowercase(), text.to_lowercase()) };
+    // simple '*' wildcard matcher
+    let parts: Vec<&str> = p.split('*').collect();
+    if parts.len() == 1 { return t == p; }
+    let mut pos = 0usize;
+    for (i, part) in parts.iter().enumerate() {
+        if part.is_empty() { continue; }
+        if let Some(found) = t[pos..].find(part) {
+            if i == 0 && found != 0 { return false; }
+            pos += found + part.len();
+        } else {
+            return false;
+        }
+    }
+    if let Some(last) = parts.last() {
+        if !last.is_empty() && !t.ends_with(last) { return false; }
+    }
+    true
+}
+
+pub async fn scp_search_files(ctx: &ToolContext, config: &ResolvedSshConfig, args: &Value) -> Value {
+    let directory = match required_absolute_path(args.get("path")) {
+        Ok(path) => path,
+        Err(_) => "/".to_string(),
+    };
+    let pattern = args.get("searchString").and_then(Value::as_str).unwrap_or("");
+    if pattern.is_empty() {
+        return sftp_failure("INVALID_ARGUMENTS", "'searchString' is required", json!({"path": directory}));
+    }
+    let case_sensitive = args.get("caseSensitive").and_then(Value::as_bool).unwrap_or(false);
+    let show_hidden = args.get("showHiddenItems").and_then(Value::as_bool).unwrap_or(false);
+    let (connection, sftp) = match open_sftp(ctx, config).await {
+        Ok(pair) => pair,
+        Err(err) => return failure_envelope(&err),
+    };
+    let mut results: Vec<Value> = Vec::new();
+    let mut stack = vec![directory.clone()];
+    let mut visited = 0usize;
+    while let Some(dir) = stack.pop() {
+        if visited > 2000 || results.len() >= 200 { break; }
+        let entries = match sftp.list_dir(&dir).await {
+            Ok(e) => e,
+            Err(_) => continue,
+        };
+        for entry in entries {
+            visited += 1;
+            let name = entry.name.clone();
+            if name == "." || name == ".." { continue; }
+            if !show_hidden && name.starts_with('.') { continue; }
+            let full_path = join_remote(&dir, &name);
+            let is_dir = entry.metadata.is_directory;
+            if wildcard_match(pattern, &name, case_sensitive) || (!pattern.contains('*') && {
+                let (n, p) = if case_sensitive { (name.clone(), pattern.to_string()) } else { (name.to_lowercase(), pattern.to_lowercase()) };
+                n.contains(&p)
+            }) {
+                results.push(json!({
+                    "name": name,
+                    "path": full_path,
+                    "type": if is_dir { "folder" } else { "file" },
+                    "size": entry.metadata.size,
+                }));
+                if results.len() >= 200 { break; }
+            }
+            if is_dir {
+                stack.push(full_path);
+            }
+        }
+    }
+    sftp.close().await;
+    connection.close().await;
+    json!({"ok": true, "path": directory, "pattern": pattern, "results": results, "count": results.len()})
+}
+
 pub fn normalize_fingerprint_bare(raw: &str) -> Option<String> {
     let trimmed = raw.trim();
     if trimmed.is_empty() {
