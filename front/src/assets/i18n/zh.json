@@ -380,6 +380,22 @@
     "IMPORTED": "已导入 {{added}} 个密钥，跳过 {{skipped}} 个",
     "IMPORT_FAIL": "导入失败"
   },
+  "V1_IMPORT": {
+    "TITLE": "从 v1 导入",
+    "DESCRIPTION": "从 v1 (~/.yaet) 目录导入配置档案、设置、密钥、代理、隧道、云同步、策略、已知主机和密钥环数据。v1 目录只读取、不修改；已存在的 v2 文件会先备份为 .bak。",
+    "IMPORT": "导入 v1 数据",
+    "FROM": "v1 目录",
+    "TO": "v2 目录",
+    "LOADING": "加载中…",
+    "NO_SOURCE": "未找到 v1 配置目录，没有可导入的内容。",
+    "TARGET_EXISTS": "已存在同名 v2 文件，将先备份为 .bak",
+    "PREVIEW_FAIL": "读取 v1 配置预览失败",
+    "CONFIRM": "将 v1 配置从 {{from}} 导入到 {{to}}？已存在的 v2 文件会先备份为 .bak。",
+    "DONE": "已导入 {{imported}} 个文件",
+    "DONE_WITH_ERRORS": "已导入 {{imported}} 个文件，{{failed}} 个失败",
+    "RUN_FAIL": "导入失败",
+    "RESULT": "结果"
+  },
   "HOSTKEY": {
     "UNKNOWN_TITLE": "未知的主机密钥",
     "UNKNOWN_DESC": "首次连接 {{host}}:{{port}}。信任前请通过其他渠道核对指纹。",

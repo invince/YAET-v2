@@ -1,0 +1,77 @@
+<div>
+  <div class="settings-header" style="display:flex;align-items:center">
+    {{ 'V1_IMPORT.TITLE' | translate }}
+    <button mat-stroked-button color="primary" (click)="importData()"
+      [disabled]="running || !preview?.sourceExists || preview?.importable === 0"
+      style="margin-left:auto;font-size:12px;padding:2px 12px;line-height:28px;flex-shrink:0">
+      <mat-icon style="font-size:14px;width:14px;height:14px;line-height:14px;margin-right:4px">download</mat-icon>
+      {{ 'V1_IMPORT.IMPORT' | translate }}
+    </button>
+    <button mat-stroked-button (click)="refresh()" [disabled]="loading || running"
+      style="font-size:12px;padding:2px 12px;line-height:28px;flex-shrink:0;margin-left:8px">
+      <mat-icon style="font-size:14px;width:14px;height:14px;line-height:14px;margin-right:4px">refresh</mat-icon>
+      {{ 'COMMON.RELOAD' | translate }}
+    </button>
+  </div>
+  <div class="setting-form">
+    <div class="form-section">
+      <div class="section-title">{{ 'V1_IMPORT.DESCRIPTION' | translate }}</div>
+      @if (loading) {
+      <div style="color: #9ca3af; padding: 16px 0;">{{ 'V1_IMPORT.LOADING' | translate }}</div>
+      } @else if (preview) {
+      <div style="color: #9ca3af; padding: 4px 0;">
+        {{ 'V1_IMPORT.FROM' | translate }}: <code>{{ preview.from }}</code>
+      </div>
+      <div style="color: #9ca3af; padding: 4px 0 12px;">
+        {{ 'V1_IMPORT.TO' | translate }}: <code>{{ preview.to }}</code>
+      </div>
+      @if (!preview.sourceExists) {
+      <div style="color: #f59e0b; padding: 8px 0;">{{ 'V1_IMPORT.NO_SOURCE' | translate }}</div>
+      } @else {
+      <div style="display: flex; flex-direction: column; gap: 8px;">
+        @for (item of preview.items; track item.file) {
+        @if (item.exists) {
+        <div style="display: flex; align-items: center; gap: 12px; padding: 10px 14px; border: 1px solid #444; border-radius: 6px;">
+          <mat-icon [style.color]="item.valid ? '#4caf50' : '#f44336'">
+            {{ item.valid ? 'check_circle' : 'error' }}
+          </mat-icon>
+          <div style="flex: 1; min-width: 0;">
+            <div style="font-weight: 500;">{{ item.file }} <span style="color:#9ca3af;font-weight:400">· {{ formatBytes(item.bytes) }}</span></div>
+            @if (!item.valid) {
+            <div style="color: #f44336; font-size: 12px;">{{ item.reason }}</div>
+            }
+            @if (item.targetExists) {
+            <div style="color: #f59e0b; font-size: 12px;">{{ 'V1_IMPORT.TARGET_EXISTS' | translate }}</div>
+            }
+          </div>
+        </div>
+        }
+        }
+      </div>
+      }
+      }
+    </div>
+    @if (report) {
+    <div class="form-section">
+      <div class="section-title">{{ 'V1_IMPORT.RESULT' | translate }}</div>
+      <div style="display: flex; flex-direction: column; gap: 8px;">
+        @for (item of report.items; track item.file) {
+        @if (item.status !== 'missing') {
+        <div style="display: flex; align-items: center; gap: 12px; padding: 8px 14px; border: 1px solid #444; border-radius: 6px;">
+          <mat-icon [style.color]="item.status === 'imported' ? '#4caf50' : '#f44336'">
+            {{ item.status === 'imported' ? 'check_circle' : 'error' }}
+          </mat-icon>
+          <div style="flex: 1; min-width: 0;">
+            <div style="font-weight: 500;">{{ item.file }} · {{ item.status }}</div>
+            @if (item.reason) {
+            <div style="color: #f44336; font-size: 12px;">{{ item.reason }}</div>
+            }
+          </div>
+        </div>
+        }
+        }
+      </div>
+    </div>
+    }
+  </div>
+</div>

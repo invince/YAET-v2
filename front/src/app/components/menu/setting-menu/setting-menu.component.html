@@ -35,6 +35,9 @@
       <div class="sidebar-item" [class.active]="currentTabIndex === 10" (click)="currentTabIndex = 10">
         <mat-icon>policy</mat-icon> Execution Policy
       </div>
+      <div class="sidebar-item" [class.active]="currentTabIndex === 11" (click)="currentTabIndex = 11">
+        <mat-icon>upgrade</mat-icon> {{ 'V1_IMPORT.TITLE' | translate }}
+      </div>
     </div>
 
     <!-- Main Content Area -->
@@ -510,6 +513,10 @@
 
 @if (currentTabIndex === 10) {
 <app-policy></app-policy>
+}
+
+@if (currentTabIndex === 11) {
+<app-v1-import></app-v1-import>
 }
 
       </div>

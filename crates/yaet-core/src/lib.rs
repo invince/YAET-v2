@@ -29,6 +29,7 @@ pub use tunnel_rules::{
     LOOPBACK_HOSTS, PUBLIC_BINDS, REMOTE_BIND_HOSTS, TUNNEL_TYPES,
 };
 pub use v1_import::{
-    import_v1, import_v1_defaults, import_v1_for_env, resolve_v1_config_dir, v1_config_dir,
-    v1_dir_name, ImportItem, ImportReport, ImportStatus, V1_ALLOWLIST,
+    import_v1, import_v1_defaults, import_v1_for_env, preview_v1, preview_v1_defaults,
+    preview_v1_for_env, resolve_v1_config_dir, v1_config_dir, v1_dir_name, ImportItem,
+    ImportPreview, ImportPreviewItem, ImportReport, ImportStatus, V1_ALLOWLIST,
 };

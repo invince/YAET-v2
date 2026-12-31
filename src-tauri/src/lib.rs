@@ -568,6 +568,86 @@ async fn known_hosts_import() -> Result<serde_json::Value, String> {
 
 
 
+fn v1_import_preview_inner() -> Value {
+    let preview = yaet_core::preview_v1_defaults(YaetEnv::detect());
+    let items: Vec<Value> = preview
+        .items
+        .iter()
+        .map(|item| {
+            json!({
+                "file": item.file,
+                "exists": item.exists,
+                "valid": item.valid,
+                "reason": item.reason,
+                "targetExists": item.target_exists,
+                "bytes": item.bytes,
+            })
+        })
+        .collect();
+    json!({
+        "from": preview.from.to_string_lossy(),
+        "to": preview.to.to_string_lossy(),
+        "sourceExists": preview.source_exists,
+        "importable": preview.importable_count(),
+        "items": items,
+    })
+}
+
+#[tauri::command]
+async fn v1_import_preview() -> Result<Value, String> {
+    crate::audit::run_command::<_, _, Value, String>(
+        "v1-import.preview",
+        serde_json::json!({}),
+        move || async move { Ok(v1_import_preview_inner()) },
+    )
+    .await
+}
+
+fn v1_import_run_inner() -> Value {
+    let report = yaet_core::import_v1_defaults(YaetEnv::detect());
+    let items: Vec<Value> = report
+        .items
+        .iter()
+        .map(|item| {
+            let (status, bytes, backed_up, reason) = match &item.status {
+                yaet_core::ImportStatus::Imported { bytes, backed_up } => {
+                    ("imported", *bytes, Some(*backed_up), None)
+                }
+                yaet_core::ImportStatus::Missing => ("missing", 0, None, None),
+                yaet_core::ImportStatus::Invalid(reason) => {
+                    ("invalid", 0, None, Some(reason.clone()))
+                }
+                yaet_core::ImportStatus::Failed(reason) => ("failed", 0, None, Some(reason.clone())),
+            };
+            json!({
+                "file": item.file,
+                "status": status,
+                "bytes": bytes,
+                "backedUp": backed_up,
+                "reason": reason,
+            })
+        })
+        .collect();
+    json!({
+        "from": report.from.to_string_lossy(),
+        "to": report.to.to_string_lossy(),
+        "sourceExists": report.source_exists,
+        "imported": report.imported_count(),
+        "failed": report.failures().len(),
+        "items": items,
+    })
+}
+
+#[tauri::command]
+async fn v1_import_run() -> Result<Value, String> {
+    crate::audit::run_command::<_, _, Value, String>(
+        "v1-import.run",
+        serde_json::json!({}),
+        move || async move { Ok(v1_import_run_inner()) },
+    )
+    .await
+}
+
 pub(crate) fn pick_file(title: &str) -> Option<String> {
     #[cfg(target_os = "linux")]
     {
@@ -2023,6 +2103,8 @@ pub fn run() {
             setting_backup_restore,
             setting_backup_to_path,
             setting_backup_restore_from_path,
+            v1_import_preview,
+            v1_import_run,
             terminal_notify,
             desktop_set_close_to_tray,
             desktop_show_window,

@@ -378,6 +378,22 @@
     "IMPORTED": "{{added}} Schlüssel importiert, {{skipped}} übersprungen",
     "IMPORT_FAIL": "Import fehlgeschlagen"
   },
+  "V1_IMPORT": {
+    "TITLE": "Aus v1 importieren",
+    "DESCRIPTION": "Importiert Profile, Einstellungen, Geheimnisse, Proxys, Tunnel, Cloud-Konfiguration, Richtlinien, bekannte Hosts und Keyring-Daten aus dem v1-Verzeichnis (~/.yaet). Das v1-Verzeichnis wird nur gelesen; vorhandene v2-Dateien werden als .bak gesichert.",
+    "IMPORT": "v1-Daten importieren",
+    "FROM": "v1-Verzeichnis",
+    "TO": "v2-Verzeichnis",
+    "LOADING": "Wird geladen…",
+    "NO_SOURCE": "v1-Konfigurationsverzeichnis nicht gefunden. Nichts zu importieren.",
+    "TARGET_EXISTS": "Eine v2-Datei mit diesem Namen existiert und wird als .bak gesichert",
+    "PREVIEW_FAIL": "Vorschau der v1-Konfiguration fehlgeschlagen",
+    "CONFIRM": "v1-Konfiguration von {{from}} nach {{to}} importieren? Vorhandene v2-Dateien werden zuerst als .bak gesichert.",
+    "DONE": "{{imported}} Datei(en) importiert",
+    "DONE_WITH_ERRORS": "{{imported}} Datei(en) importiert, {{failed}} fehlgeschlagen",
+    "RUN_FAIL": "Import fehlgeschlagen",
+    "RESULT": "Ergebnis"
+  },
   "HOSTKEY": {
     "UNKNOWN_TITLE": "Unbekannter Hostschlüssel",
     "UNKNOWN_DESC": "Erste Verbindung zu {{host}}:{{port}}. Prüfen Sie den Fingerabdruck über einen anderen Kanal, bevor Sie vertrauen.",

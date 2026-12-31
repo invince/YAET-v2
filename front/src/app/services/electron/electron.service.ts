@@ -65,6 +65,8 @@ import {
   KNOWN_HOSTS_ADD,
   KNOWN_HOSTS_REMOVE,
   KNOWN_HOSTS_IMPORT,
+  V1_IMPORT_PREVIEW,
+  V1_IMPORT_RUN,
   SSH_HOSTKEY_PROMPT,
 } from './ElectronConstant';
 import {resolveLoginPassword} from '../../utils/SecretResolver';
@@ -730,4 +732,54 @@ export class ElectronService extends AbstractElectronService {
     }
   }
   //#endregion "KnownHosts (A3)"
+
+  //#region "v1 import wizard"
+  async previewV1Import(): Promise<V1ImportPreview> {
+    if (this.ipc) {
+      return await this.ipc.invoke(V1_IMPORT_PREVIEW);
+    }
+    return { from: '', to: '', sourceExists: false, importable: 0, items: [] };
+  }
+
+  async runV1Import(): Promise<V1ImportReport> {
+    if (this.ipc) {
+      return await this.ipc.invoke(V1_IMPORT_RUN);
+    }
+    return { from: '', to: '', sourceExists: false, imported: 0, failed: 0, items: [] };
+  }
+  //#endregion "v1 import wizard"
+}
+
+export interface V1ImportPreviewItem {
+  file: string;
+  exists: boolean;
+  valid: boolean;
+  reason: string | null;
+  targetExists: boolean;
+  bytes: number;
+}
+
+export interface V1ImportPreview {
+  from: string;
+  to: string;
+  sourceExists: boolean;
+  importable: number;
+  items: V1ImportPreviewItem[];
+}
+
+export interface V1ImportResultItem {
+  file: string;
+  status: string;
+  bytes: number;
+  backedUp: boolean | null;
+  reason: string | null;
+}
+
+export interface V1ImportReport {
+  from: string;
+  to: string;
+  sourceExists: boolean;
+  imported: number;
+  failed: number;
+  items: V1ImportResultItem[];
 }

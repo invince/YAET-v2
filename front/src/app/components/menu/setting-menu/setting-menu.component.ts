@@ -48,6 +48,7 @@ import {MenuComponent} from '../menu.component';
 import {GroupsFormComponent} from './groups-form/groups-form.component';
 import {TagsFormComponent} from './tags-form/tags-form.component';
 import {KnownHostsComponent} from './known-hosts/known-hosts.component';
+import {V1ImportComponent} from './v1-import/v1-import.component';
 import {PolicyComponent} from './policy/policy.component';
 import {PluginLoaderService} from '../../../plugin/services/plugin-loader.service';
 
@@ -58,6 +59,7 @@ import {PluginLoaderService} from '../../../plugin/services/plugin-loader.servic
     TagsFormComponent,
     GroupsFormComponent,
     KnownHostsComponent,
+    V1ImportComponent,
     PolicyComponent,
     MatDialogModule,
     FormsModule,
@@ -137,6 +139,7 @@ export class SettingMenuComponent extends MenuComponent implements OnInit, OnDes
   PLUGINS_FORM_TAB_INDEX = 8;
   KNOWN_HOSTS_TAB_INDEX = 9;
   POLICY_TAB_INDEX = 10;
+  V1_IMPORT_TAB_INDEX = 11;
 
   version = '';
 

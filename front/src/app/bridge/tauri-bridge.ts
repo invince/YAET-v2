@@ -214,6 +214,8 @@ const CORE_INVOKE_CHANNELS = [
   'known-hosts.add',
   'known-hosts.remove',
   'known-hosts.import',
+  'v1-import.preview',
+  'v1-import.run',
   'cipher.status',
   'cipher.upgrade',
   'policy.get',
@@ -917,6 +919,10 @@ async function compatInvoke(channel: string, data?: unknown): Promise<unknown> {
       return await invoke('tunnels_stop_all');
     case 'known-hosts.import':
       return await invoke('known_hosts_import');
+    case 'v1-import.preview':
+      return await invoke('v1_import_preview');
+    case 'v1-import.run':
+      return await invoke('v1_import_run');
     case 'get-api-token':
       return await invoke<string>('get_api_token');
     case 'local-file.save-temp': {

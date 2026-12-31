@@ -380,6 +380,22 @@
     "IMPORTED": "Imported {{added}} key(s), skipped {{skipped}}",
     "IMPORT_FAIL": "Import failed"
   },
+  "V1_IMPORT": {
+    "TITLE": "Import from v1",
+    "DESCRIPTION": "Import profiles, settings, secrets, proxies, tunnels, cloud config, policy, known hosts and keyring data from the v1 (~/.yaet) directory. The v1 directory is only read, never modified; existing v2 files are backed up as .bak.",
+    "IMPORT": "Import v1 data",
+    "FROM": "v1 directory",
+    "TO": "v2 directory",
+    "LOADING": "Loading…",
+    "NO_SOURCE": "v1 configuration directory not found. Nothing to import.",
+    "TARGET_EXISTS": "A v2 file with this name exists and will be backed up as .bak",
+    "PREVIEW_FAIL": "Failed to preview v1 configuration",
+    "CONFIRM": "Import v1 configuration from {{from}} into {{to}}? Existing v2 files are backed up as .bak first.",
+    "DONE": "Imported {{imported}} file(s)",
+    "DONE_WITH_ERRORS": "Imported {{imported}} file(s), {{failed}} failed",
+    "RUN_FAIL": "Import failed",
+    "RESULT": "Result"
+  },
   "HOSTKEY": {
     "UNKNOWN_TITLE": "Unknown host key",
     "UNKNOWN_DESC": "First connection to {{host}}:{{port}}. Verify this fingerprint out-of-band before trusting it.",

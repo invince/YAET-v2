@@ -130,3 +130,36 @@ fn private_files_get_0600_permissions() {
         }
     }
 }
+
+#[test]
+fn preview_reports_files_and_invalid_json_without_writing() {
+    let temp = TempDir::new().unwrap();
+    let from = temp.path().join(".yaet");
+    let to = temp.path().join(".yaet-v2");
+    fs::create_dir_all(&from).unwrap();
+    fs::write(from.join(SETTINGS_JSON), "{not json").unwrap();
+    fs::write(from.join(PROFILES_JSON), "v2:600000:opaque").unwrap();
+    fs::write(from.join(SECRETS_JSON), "v2:600000:opaque").unwrap();
+
+    let preview = preview_v1(&from, &to);
+    assert!(preview.source_exists);
+    assert_eq!(preview.importable_count(), 2);
+    let settings = preview.items.iter().find(|i| i.file == SETTINGS_JSON).unwrap();
+    assert!(settings.exists && !settings.valid);
+    assert!(settings.reason.as_deref().unwrap().contains("invalid JSON"));
+    assert!(!settings.target_exists);
+    let profiles = preview.items.iter().find(|i| i.file == PROFILES_JSON).unwrap();
+    assert!(profiles.exists && profiles.valid);
+    let secrets = preview.items.iter().find(|i| i.file == SECRETS_JSON).unwrap();
+    assert!(secrets.exists && secrets.valid);
+    assert!(!to.exists(), "preview must not create the destination dir");
+}
+
+#[test]
+fn preview_missing_source_is_empty() {
+    let temp = TempDir::new().unwrap();
+    let preview = preview_v1(&temp.path().join(".yaet"), &temp.path().join(".yaet-v2"));
+    assert!(!preview.source_exists);
+    assert!(preview.items.is_empty());
+    assert_eq!(preview.importable_count(), 0);
+}

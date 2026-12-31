@@ -378,6 +378,22 @@
     "IMPORTED": "{{added}} clave(s) importada(s), {{skipped}} omitida(s)",
     "IMPORT_FAIL": "Importación fallida"
   },
+  "V1_IMPORT": {
+    "TITLE": "Importar desde v1",
+    "DESCRIPTION": "Importa perfiles, ajustes, secretos, proxys, túneles, configuración de nube, políticas, hosts conocidos y datos del llavero desde el directorio v1 (~/.yaet). El directorio v1 solo se lee; los archivos v2 existentes se respaldan como .bak.",
+    "IMPORT": "Importar datos v1",
+    "FROM": "Directorio v1",
+    "TO": "Directorio v2",
+    "LOADING": "Cargando…",
+    "NO_SOURCE": "No se encontró el directorio de configuración v1. Nada que importar.",
+    "TARGET_EXISTS": "Existe un archivo v2 con este nombre y se respaldará como .bak",
+    "PREVIEW_FAIL": "No se pudo previsualizar la configuración v1",
+    "CONFIRM": "¿Importar la configuración v1 de {{from}} a {{to}}? Los archivos v2 existentes se respaldan como .bak primero.",
+    "DONE": "{{imported}} archivo(s) importado(s)",
+    "DONE_WITH_ERRORS": "{{imported}} archivo(s) importado(s), {{failed}} fallaron",
+    "RUN_FAIL": "Error de importación",
+    "RESULT": "Resultado"
+  },
   "HOSTKEY": {
     "UNKNOWN_TITLE": "Clave de host desconocida",
     "UNKNOWN_DESC": "Primera conexión a {{host}}:{{port}}. Verifique esta huella por otro medio antes de confiar.",

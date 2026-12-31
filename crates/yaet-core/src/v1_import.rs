@@ -191,6 +191,119 @@ pub fn import_v1(from_dir: &Path, to_dir: &Path) -> ImportReport {
     }
 }
 
+/// A read-only preview of what `import_v1` would copy. Never writes to the
+/// source or destination directories.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ImportPreviewItem {
+    pub file: String,
+    pub exists: bool,
+    pub valid: bool,
+    pub reason: Option<String>,
+    pub target_exists: bool,
+    pub bytes: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ImportPreview {
+    pub from: PathBuf,
+    pub to: PathBuf,
+    pub source_exists: bool,
+    pub items: Vec<ImportPreviewItem>,
+}
+
+impl ImportPreview {
+    pub fn importable_count(&self) -> usize {
+        self.items
+            .iter()
+            .filter(|i| i.exists && i.valid)
+            .count()
+    }
+}
+
+pub fn preview_v1(from_dir: &Path, to_dir: &Path) -> ImportPreview {
+    let source_exists = from_dir.is_dir();
+    let mut items = Vec::with_capacity(V1_ALLOWLIST.len());
+    if !source_exists {
+        return ImportPreview {
+            from: from_dir.to_path_buf(),
+            to: to_dir.to_path_buf(),
+            source_exists,
+            items,
+        };
+    }
+    for file_name in V1_ALLOWLIST {
+        let source = from_dir.join(file_name);
+        let target = to_dir.join(file_name);
+        if !source.exists() {
+            items.push(ImportPreviewItem {
+                file: file_name.to_string(),
+                exists: false,
+                valid: false,
+                reason: None,
+                target_exists: target.exists(),
+                bytes: 0,
+            });
+            continue;
+        }
+        if !source.is_file() {
+            items.push(ImportPreviewItem {
+                file: file_name.to_string(),
+                exists: true,
+                valid: false,
+                reason: Some("source is not a regular file".into()),
+                target_exists: target.exists(),
+                bytes: 0,
+            });
+            continue;
+        }
+        match fs::read_to_string(&source) {
+            Ok(raw) => {
+                let mut valid = true;
+                let mut reason = None;
+                if is_plaintext_json(file_name) {
+                    if let Err(err) = serde_json::from_str::<Value>(&raw) {
+                        valid = false;
+                        reason = Some(format!("invalid JSON: {err}"));
+                    }
+                }
+                items.push(ImportPreviewItem {
+                    file: file_name.to_string(),
+                    exists: true,
+                    valid,
+                    reason,
+                    target_exists: target.exists(),
+                    bytes: raw.len(),
+                });
+            }
+            Err(err) => items.push(ImportPreviewItem {
+                file: file_name.to_string(),
+                exists: true,
+                valid: false,
+                reason: Some(format!("cannot read source: {err}")),
+                target_exists: target.exists(),
+                bytes: 0,
+            }),
+        }
+    }
+    ImportPreview {
+        from: from_dir.to_path_buf(),
+        to: to_dir.to_path_buf(),
+        source_exists,
+        items,
+    }
+}
+
+pub fn preview_v1_for_env(base: &Path, env: YaetEnv) -> ImportPreview {
+    preview_v1(
+        &resolve_v1_config_dir(base, env),
+        &resolve_config_dir(base, env),
+    )
+}
+
+pub fn preview_v1_defaults(env: YaetEnv) -> ImportPreview {
+    preview_v1_for_env(&base_dir(), env)
+}
+
 pub fn import_v1_for_env(base: &Path, env: YaetEnv) -> ImportReport {
     import_v1(
         &resolve_v1_config_dir(base, env),

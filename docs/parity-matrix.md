@@ -25,7 +25,7 @@ surface (21 shared tools, `yaet-surfaces` CLI); **Test** = automated coverage in
 | Profiles/config store, atomic write + `.bak` rotation | `yaet-core/store.rs` | `config_get/save` | `yaet profiles` | `core/tests/store.rs` | ✅ |
 | Secrets / master key, OS keyring (prod identity reused from v1) | `yaet-keyring` | `masterkey_*` | `yaet masterkey` | `keyring/tests/*` | ✅ |
 | Cipher: v0/v1 CryptoJS compat + v2 PBKDF2/AES-GCM envelope | `yaet-cipher` | `crypto_encrypt/decrypt` | — | `cipher/tests/golden.rs`, `scripts/verify-cipher-fixtures.cjs` | 🔁 new v2 envelope, v1 reads still work |
-| v1 → v2 data import (config, known_hosts, encrypted profiles) | `yaet-core/v1_import.rs` | — | `yaet-import-v1` | `core/tests/v1_import*.rs` | 🟡 CLI only; no GUI migration wizard |
+| v1 → v2 data import (config, known_hosts, encrypted profiles) | `yaet-core/v1_import.rs` (`preview_v1*` read-only + `import_v1*`) | Settings → “Import from v1” wizard (`v1-import` component: preview list, confirm, result, reload stores) | `yaet-import-v1` CLI + `v1-import.preview` / `v1-import.run` commands (audited) | `core/tests/v1_import*.rs`, `import_cli` | ✅ |
 | Known hosts (parse/verify/fingerprint/randomart/import) | `yaet-core/known_hosts.rs` | settings tab, `known_hosts_*` | `yaet known-hosts`, `yaet_known_hosts` tool | `core/tests/known_hosts.rs` | ✅ |
 | SSH config import/export | `yaet-surfaces/ssh_config.rs` | `profiles_list_ssh` | — | `surfaces/tests/ssh_config_tests.rs` (8) | ✅ |
 | Proxies (HTTP/SOCKS4/SOCKS5) for profiles | `yaet-connectors/ssh.rs` `connect_proxy_stream` | profile `proxyId` | via profile | `ssh_integration::http_and_socks5_proxies_carry_ssh` | ✅ |

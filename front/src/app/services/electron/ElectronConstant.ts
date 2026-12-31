@@ -135,5 +135,7 @@ export const KNOWN_HOSTS_LIST = 'known-hosts.list';
 export const KNOWN_HOSTS_ADD = 'known-hosts.add';
 export const KNOWN_HOSTS_REMOVE = 'known-hosts.remove';
 export const KNOWN_HOSTS_IMPORT = 'known-hosts.import';
+export const V1_IMPORT_PREVIEW = 'v1-import.preview';
+export const V1_IMPORT_RUN = 'v1-import.run';
 export const SSH_HOSTKEY_PROMPT = 'ssh.hostkey.prompt';
 //#endregion "KnownHosts (A3 host-key verification)"
