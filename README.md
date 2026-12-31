@@ -1,43 +1,119 @@
 # Yet Another Endpoint Toolkit (YAET) v2
 
+English | [Chinese](./README.cn.md)
+
 Tauri 2 + Rust rewrite of YAET — **Yet Another Endpoint Toolkit** (v1 keeps its original **Yet Another Electron Terminal** name). No Electron, no Node runtime in the shipped app.
 
-Status: **M0–M7 implemented, M8 in progress; `yaet2-v8.3.0` released for 4 platforms** — shell/bridge, core/cipher/keyring/v1 import, execution lifecycle/policy/audit/agent registry, SSH connector loop, unified `yaet2` CLI/MCP/ACP entry + AI chat, Telnet/Serial/FTP/Samba/WinRM connectors, VNC/RDP remote desktop (D6 fallback exception recorded), cloud sync/backup, tray/menu/shortcuts/notifications/auto-update, v1 migration wizard, a 4-platform release workflow (Linux x86_64, Linux aarch64, Windows x64, macOS arm64), and the M8 plugin runtime/SDK (`yaet-plugin` sidecar JSON-RPC + sandboxed iframe, WebDAV example + Docker integration). See [`docs/milestones.md`](docs/milestones.md) for the per-milestone checklist and gaps.
-
 - Milestone progress & gaps: [`docs/milestones.md`](docs/milestones.md)
-- Parity matrix: [`docs/parity-matrix.md`](docs/parity-matrix.md)
-- Architecture (layers, crate deps, v1 comparison): [`docs/architecture.md`](docs/architecture.md)
-- Rewrite plan: [`docs/tauri-v2-rewrite-plan.md`](docs/tauri-v2-rewrite-plan.md)
-- M0 notes: [`docs/m0-spike.md`](docs/m0-spike.md)
-- M1 notes: [`docs/m1-verification.md`](docs/m1-verification.md)
-- M3 SSH parity: [`docs/m3-ssh-parity.md`](docs/m3-ssh-parity.md)
-- M6 remote desktop status: [`docs/m6-status.md`](docs/m6-status.md)
-- M6 benchmark: [`docs/m6-benchmark.md`](docs/m6-benchmark.md)
+- Architecture: [`docs/architecture.md`](docs/architecture.md)
+- Rewrite plan / migration notes: [`docs/tauri-v2-rewrite-plan.md`](docs/tauri-v2-rewrite-plan.md)
 - Plugin SDK: [`docs/plugin-sdk.md`](docs/plugin-sdk.md)
 - Keyboard shortcuts: [`docs/keyboard-shortcuts.md`](docs/keyboard-shortcuts.md)
 
+## Description
+
+YAET2 is a desktop endpoint toolkit for managing remote servers and devices from one app. It combines terminals, file transfer, remote desktop, tunnels, secrets, cloud sync, AI/MCP tooling, and an external plugin runtime in a Tauri 2 + Angular + Rust stack.
+
+## Downloads
+
+Prebuilt bundles are published from this repository's GitHub Releases (`yaet2-v<semver>` tags):
+
+https://github.com/invince/YAET-v2/releases
+
+| Platform | Bundles |
+|---|---|
+| Linux x86_64 | AppImage, deb |
+| Linux aarch64 | AppImage, deb |
+| Windows x64 | NSIS installer |
+| macOS arm64 | app, dmg |
+
+## Key Features
+
+### 🖥️ Terminal Connections
+- **SSH**: Secure shell sessions with profile-based credentials (password / key), host-key handling, and reconnect-aware session management.
+- **SSH Port Forwarding**: Local / remote / dynamic (SOCKS5) tunnels managed from the app (status, traffic, uptime, start/stop, auto-reconnect), backed by SSH profiles.
+- **Telnet**: Legacy telnet protocol support.
+- **Serial**: Serial port terminal for hardware devices (routers, switches, embedded boards, etc.) with configurable baud rate, data bits, stop bits, parity, and flow control.
+- **WinRM**: Windows Remote Management for PowerShell sessions.
+- **Local Terminal**: Integrated local shell access.
+
+### 📁 Remote File Explorer
+- **SCP/SFTP**: Secure file transfer over SSH.
+- **FTP**: Standard FTP protocol support.
+- **SMB/SAMBA**: Windows file sharing protocol.
+- **WebDAV / S3 (plugins)**: External plugin examples for WebDAV and S3/S3-compatible storage (MinIO, R2, etc.).
+
+### 🖼️ Remote Desktop
+- **VNC**: Remote desktop access over VNC.
+- **RDP**: Remote Desktop Protocol support.
+- **SPICE (plugin)**: SPICE remote desktop example plugin for KVM/QEMU environments.
+
+### 🔐 Secrets Management
+- Secure credential storage with encrypted config files (CryptoJS-compatible v0/v1/v2 formats, v2 as current write format).
+- Master key resolved from OS keyring (with 0600 file fallback where needed); master key is never exposed to the renderer/agent context.
+- Reusable secrets across connection profiles (login/password, SSH key, password-only, etc.).
+- v1 config/key material can be imported into the v2 config directory (see rewrite plan).
+
+### ☁️ Cloud Sync & Backup
+- Synchronize profiles/settings via your own git repository (GitHub/GitLab/self-hosted).
+- Backup/archive support for local recovery workflows.
+
+### 🤖 AI Assistant
+- Built-in AI chat with OpenAI-compatible provider configuration.
+- Context-aware assistance for terminal/session workflows.
+- Agent actions run through the shared execution lifecycle (policy decision + approval + audit), not direct ad-hoc execution.
+
+### 🔌 MCP / ACP / CLI
+- Unified `yaet2` entry for headless surfaces: CLI, MCP (stdio), and ACP (stdio), sharing the same runtime and tool registry.
+- Agent tools cover profile discovery, local execution, SSH exec/sudo, SCP/SFTP file operations, detached exec, and PTY sessions (profile-id based; credentials stay inside YAET).
+- Profile-only credential boundary: agent tools accept `profileId`/`profileName`, not raw host/user/password/private key fields.
+
+### 🛡️ Execution Policy & Audit
+- Every agent tool call follows `ingress -> decision -> approval? -> result`.
+- Policy rules/grants/approvals are enforced in the shared runtime (not in adapters).
+- JSONL audit trail records agent and human operations; sensitive values are redacted.
+
+### 🧩 Plugin System (v2)
+- External plugins are supported via the v2 plugin runtime (`crates/yaet-plugin`).
+- **Backend**: sidecar executable process (stdio JSON-RPC protocol v1), started on demand and reaped when idle.
+- **Frontend**: sandboxed `yaet-plugin://` iframe UI, bridged through `plugins.rpc` / `window.electronAPI` with manifest-declared channel gating.
+- **Safety model**: manifest hash pinning, frontend code hash pinning, declared IPC channel checks, crown-jewel/effect gates, same-OS-user process boundary (network is not restricted).
+- **Examples**: `ext-plugins-example/webdav-file-explorer`, `ext-plugins-example/s3-file-explorer`, `ext-plugins-example/spice-remote-desktop`.
+
+Install an external plugin by placing its directory under `<configDir>/plugins/<plugin-id>/`, then enabling it in the app:
+
+```text
+~/.yaet2/plugins/<plugin-id>/        (production)
+~/.yaet2-debug/plugins/<plugin-id>/  (development)
+```
+
+### 🖥️ Desktop UX
+- Tabbed interface for multiple concurrent sessions.
+- Tray/menu integration, keyboard shortcuts, desktop notifications.
+- Auto-update via Tauri updater (`yaet2-v*` release tags).
+
 ## Layout
 
-```
+```text
 Cargo.toml                workspace
 crates/yaet-core/         config store, models, known_hosts, tunnels, v1 import preview/import
 crates/yaet-cipher/       CryptoJS-compatible v0/v1/v2 cipher + rewrap
 crates/yaet-keyring/      OS keyring + 0600 file fallback, master key resolution
 crates/yaet-policy/       rules, matcher, grants, approvals, policy config
 crates/yaet-audit/        JSONL audit trail, redaction, truncation, retention
-crates/yaet-exec/         ingress → decision → approval → result lifecycle
-crates/yaet-tools/        21 agent tools, profile-only guard, local/detached exec, PTY sessions
+crates/yaet-exec/         ingress -> decision -> approval -> result lifecycle
+crates/yaet-tools/        agent tools, profile-only guard, local/detached exec, PTY sessions
 crates/yaet-connectors/   local PTY, SSH/SFTP/SOCKS5, telnet, serial, FTP, SMB, WinRM
 crates/yaet-session/      asciinema v2 recording and session registry
 crates/yaet-ops/          cloud sync, backup archive, file explorer, tunnels, PTY, VNC/RDP proxies
 crates/yaet-ai/           OpenAI-compatible provider client
 crates/yaet-plugin/       plugin SDK + host: manifest hash/gate, sidecar JSON-RPC, iframe sessions
 crates/yaet-surfaces/     mcp / acp / cli / ai_chat (shared runtime)
-ext-plugins-example/      v2 external plugin examples (WebDAV FILE_EXPLORER)
-src-tauri/                Tauri shell: commands, audit wrapper, approval bridge, desktop (tray/menu/shortcut/updater)
+ext-plugins-example/      external plugin examples (WebDAV/S3/SPICE)
+src-tauri/                Tauri shell: commands, audit wrapper, approval bridge, desktop integration
 front/                    Angular 22 renderer + Tauri IPC bridge + xterm terminal
-integration/              Docker fixtures and Rust integration tests (sshd, telnetd, ftp, samba, vnc, rdp)
-docs/                     plan, milestone progress, parity matrix and verification notes
+integration/              Docker fixtures and Rust integration tests
+docs/                     plan, milestones, parity matrix and verification notes
 ```
 
 ## Requirements
@@ -59,7 +135,7 @@ npm run build               # production build + platform bundles
 npm run front:build         # Angular only
 npm run check               # Rust check + Angular production build
 
-# Tests (layout: front unit next to .ts, Rust unit+integration in crates, e2e in front/e2e, Docker in integration/)
+# Tests
 npm run test:front          # Angular/Karma unit tests (headless Chrome)
 npm run test:rust           # cargo unit + integration tests (hermetic)
 npm run test:cipher-js      # JS side of cipher golden vectors
@@ -70,7 +146,7 @@ npm run test:e2e            # WebdriverIO + tauri-driver against target/debug/ya
 
 ## Environment
 
-Configuration directories follow plan decision D5:
+Configuration directories (D5):
 
 | Environment | Directory |
 |---|---|
@@ -87,7 +163,7 @@ Configuration directories follow plan decision D5:
 Symptom: the window frame appears but the webview content stays black; the
 journal / stderr shows repeated
 
-```
+```text
 KMS: DRM_IOCTL_MODE_CREATE_DUMB failed: Permission denied
 Failed to create GBM buffer of size 1200x800: Permission denied
 ```
@@ -115,12 +191,9 @@ Exec=env WEBKIT_DISABLE_DMABUF_RENDERER=1 yaet2
 `WEBKIT_DISABLE_COMPOSITING_MODE=1` is not needed. Only the GUI is affected;
 headless subcommands (`yaet2 mcp`, `acp`, `doctor`, …) never open a webview.
 
-CI does not catch this: the bundle/e2e jobs run under Xvfb, whose software
-rendering never hits the GBM path.
-
 ## Releases
 
-Releases are published from this repository (single repo: source tags + binaries).
+Releases are published from this repository (source tags + binaries).
 Tag convention: `yaet2-v<semver>` (e.g. `yaet2-v8.3.0`, `yaet2-v8.4.0-beta.1`);
 a tag containing `-` is published as a prerelease.
 
@@ -135,10 +208,3 @@ Release workflow (`.github/workflows/release.yml`) builds four targets:
 | `ubuntu-24.04-arm` | `aarch64-unknown-linux-gnu` | AppImage, deb |
 | `windows-latest` | `x86_64-pc-windows-msvc` | NSIS |
 | `macos-latest` | `aarch64-apple-darwin` | app, dmg |
-
-Required repository secrets:
-`TAURI_SIGNING_PRIVATE_KEY` (contents of the updater private key),
-`TAURI_SIGNING_PUBKEY` (matching public key, injected into `tauri.conf.json` at build time),
-and optionally `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` (omit for a passwordless key).
-Generate a key pair once with `npx tauri signer generate --ci -w ~/.tauri/yaet2.key`
-(use `-w` carefully: it overwrites; keep the private key out of the repo).

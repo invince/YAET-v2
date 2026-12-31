@@ -3,7 +3,7 @@
 > 日期：2026-12-30。环境：本机 Docker（x11vnc 0.9.16 + Xvfb 1024x768，`-nopw`），
 > 代理为 `crates/yaet-ops/src/vnc.rs`（Rust WebSocket ↔ TCP 转发），测试见
 > `integration/tests/vnc_benchmark.rs`、`integration/tests/vnc_integration.rs`。
-> D6 例外见 `docs/tauri-v2-rewrite-plan.md` 与 `docs/m6-status.md`。
+> D6 例外见 `docs/tauri-v2-rewrite-plan.md` 与 `docs/migration/m6-status.md`。
 
 ## 运行方式
 

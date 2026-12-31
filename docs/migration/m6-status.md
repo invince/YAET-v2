@@ -15,8 +15,8 @@
 ## 已知缺口
 
 - [x] VNC/RDP Docker 集成测试：`integration/tests/vnc_integration.rs`、`rdp_integration.rs`，compose 含 `vnc`/`rdp` 服务。
-- [x] 代理层基准：`integration/tests/vnc_benchmark.rs`，数据见 `docs/m6-benchmark.md`。
-- [x] WebView 基准：`front/e2e/specs/remote-desktop-bench.e2e.ts`（noVNC / ironrdp-wasm 首帧、2s 刷新、5 分钟 RSS/CPU），数据见 `docs/m6-benchmark.md`。
+- [x] 代理层基准：`integration/tests/vnc_benchmark.rs`，数据见 `docs/migration/m6-benchmark.md`。
+- [x] WebView 基准：`front/e2e/specs/remote-desktop-bench.e2e.ts`（noVNC / ironrdp-wasm 首帧、2s 刷新、5 分钟 RSS/CPU），数据见 `docs/migration/m6-benchmark.md`。
 - [ ] 仍缺：输入往返延迟、多编码组合/动态画面帧率对比；D6 维持退路例外。
 - 与 D6 目标态的差异：Rust 后端不做解码，前端仍负责解码与渲染。
 

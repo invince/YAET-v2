@@ -61,7 +61,7 @@
 
 - [x] Linux WebKitGTK 基本启动 + xterm WebGL + 本地 PTY 往返（Xvfb 下已验证）
 - [ ] Windows WebView2 / macOS WKWebView 真机实测；中文 IME、剪贴板、拖拽
-- [x] noVNC / ironrdp-wasm 在 Tauri WebView 中的兼容性（真实 WebView 首帧/内存/CPU，见 `m6-benchmark.md`）
+- [x] noVNC / ironrdp-wasm 在 Tauri WebView 中的兼容性（真实 WebView 首帧/内存/CPU，见 `docs/migration/m6-benchmark.md`）
 - [x] Rust 后端 VNC(RFB) / RDP(IronRDP) 解码评估：决定采用 D6 退路（代理在 Rust，解码渲染在 WebView），例外已记录
 - [x] 四平台打包与 `tauri-plugin-updater` 签名流程：release workflow 覆盖 Linux x86_64/arm64、Windows x64 NSIS、macOS arm64 app+dmg，tag `yaet2-v8.3.0` 验证中
 - [x] v1 性能基线复测（干净环境，Xvfb release 构建）并填入方案 §1.2

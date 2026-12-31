@@ -102,7 +102,7 @@
 ## M8 — Beta 发布、全平台回归、插件 SDK、性能复测
 
 - [ ] Beta 发布流程与渠道切换（prerelease tag 规则已预留）
-- [x] 全平台 e2e 回归：Linux/Windows `e2e.yml` 真壳（tauri-driver + WebKitWebDriver/msedgedriver，smoke/local-terminal/masterkey + 可选 SSH），macOS 降级 Playwright + mock shell；`ci.yml` 的 `e2e-mock` 在三平台跑渲染器回归（9 用例本地通过）；见 `docs/migration/m8-e2e.md` / `front/e2e/README.md`
+- [x] 全平台 e2e 回归：Linux/Windows `e2e.yml` 真壳（tauri-driver + WebKitWebDriver/msedgedriver，smoke/local-terminal/masterkey + 可选 SSH），macOS 降级 Playwright + mock shell；`ci.yml` 的 `e2e-mock` 在 ubuntu/windows/macos PR 上跑渲染器回归（10 用例本地通过，`npm run test:e2e:mock`，含 tunnel public-bind 审批桥）。CI job 已配置入仓（`957b93a`），Windows/macOS runner 首次跑通待观察；见 `docs/migration/m8-e2e.md` / `front/e2e/README.md`
 - [ ] 真机手测（中文 IME / 剪贴板 / 拖拽 / 托盘 / 文件对话框）在 macOS、Windows 上执行
 - [x] 插件运行时（sidecar JSON-RPC + `yaet-plugin://` iframe 前端）与 v2 插件 SDK（`crates/yaet-plugin`：manifest hash/完整性、channel 双门禁 + crown jewels、sidecar stdio JSON-RPC、capability 过滤、lazy 启动/空闲回收、`plugins.*` Tauri 命令与前端桥接；10 个 bundled 插件元数据进入 merged manifest）
 - [x] 10 个 v1 bundled 插件迁入 v2 架构（前端代码与 Rust 连接器/ops 已落地；插件元数据由 `yaet-plugin` 提供，manifest 哈希与 enabled 通道经 `plugins.list` / `plugins.getMergedManifest` 暴露）
@@ -110,7 +110,9 @@
 - [x] 性能复测（release 构建，同机 v1 vs v2：冷启动 427→164 ms、空载 RSS 789→463 MB、进程 6→3、会话增量 430→286 MB、包体 212→56.5 MB；见 `docs/perf-baseline.md`）
 - [x] 性能基准脚本进入 CI（`scripts/bench/{apps,sessions,terminal-v1,check}.cjs` + wdio bench spec，`.github/workflows/ci.yml` 的 `perf-gate`；预算超限失败）
 - [ ] 真实桌面（GPU 合成）性能复测；Windows/macOS 冷启动与包体
-- [ ] 安全回归测试补齐；文档定稿；v1 进入维护模式
+- [x] 安全回归测试补齐（第一/二批）：插件 frame/前端仅对已启用外部插件签发与服务（`plugins_frame_session`/`serve_frontend` 启用态校验）；`boundary_tests` 新增 3 条守卫（frame token+启用态、`plugins.rpc` 先 channel gate 后启动 sidecar、cloud sync 永不同步 `policy.json`/`policy.grants.json`）；`yaet-plugin` 新增 4 条回归（`read_verified_frontend` 拒绝 bad-id/unknown、frame session token 绑定插件且有界、禁用插件不可达/不加载、enable 后 manifest 篡改会在 discover 时被跳过且 RPC 不可达）；GUI 审批桥 mock-shell e2e：tunnel public-bind 审批弹窗 deny/allow-once 均经 `policy.approval-pending` → UI → `tunnels_resolve_approval` 断言（`front/e2e/mock/ui.spec.ts`）；既有 policy/exec/audit/plugin/channel/manifest 覆盖保持通过
+- [x] 文档定稿（M8 状态/证据链）：里程碑、parity matrix、plan、`docs/migration/m8-e2e.md` 与 e2e README 对齐
+- [ ] v1 进入维护模式（暂不推进）
 
 ## 当前结论
 
@@ -118,4 +120,4 @@
 - **M5 基本完成**，缺口是 WinRM 交互终端桥与插件连接器。
 - **M6 完成并记录 D6 退路例外**，剩余的是非阻塞的对比基准。
 - **M7 代码与发布完成**，`yaet2-v8.3.0` 四平台产物已发布；缺实机安装/更新演练、macOS 公证、Windows WebView2 检测。
-- **M8 进行中**：插件运行时/SDK、同机性能基线与 CI 门禁、三平台 e2e（Linux/Windows 真壳 + macOS Playwright mock-shell）已落地；Beta 发布演练、macOS/Windows 真机手测清单、剩余安全回归和文档定稿待做。
+- **M8 进行中**：插件运行时/SDK、同机性能基线与 CI 门禁、三平台 e2e（Linux/Windows 真壳 + macOS Playwright mock-shell）、首批安全回归/文档定稿已落地；Beta 发布演练、macOS/Windows 真机手测清单、GPU/跨平台性能复测仍待做；v1 维护模式暂不推进。

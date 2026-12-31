@@ -1,6 +1,6 @@
 # Yet Another Endpoint Toolkit（YAET）v2（Tauri）重写方案
 
-> 状态：已实施至 M7，M8 进行中（插件运行时/SDK 已落地）；进度清单见 `docs/milestones.md`
+> 状态：已实施至 M7，M8 进行中（插件运行时/SDK、性能基线/CI 门禁、三平台 e2e、首批安全回归与文档定稿已落地）；进度清单见 `docs/milestones.md`
 > 仓库：`YAET-v2`（独立仓库，v1 代码在 `YAET`，当前分支 `develop-tauri` 仅作参考与试验）
 > 命名：v2 全称 **Yet Another Endpoint Toolkit**（保留 `YAET` 缩写）；v1 仍是 Electron 应用，保留 **Yet Another Electron Terminal** 全称。
 > 日期：2026-12-27（2026-12-31 更新）
