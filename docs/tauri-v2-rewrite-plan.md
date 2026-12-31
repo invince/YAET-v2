@@ -103,7 +103,7 @@ YAET-v2/
 
 D6 说明：v1 的 RDP/VNC 后端插件只是 WebSocket/协议代理，实际解码与渲染在 WebView 里用 `ironrdp-wasm` 与 `noVNC` 完成。v2 按已定方向把协议收进 Rust 后端：后端解码后通过 Tauri channel 向前端推送图形更新（矩形/patch 或帧），前端 canvas 只负责绘制，并把键鼠/剪贴板/尺寸变化回传。RDP 用成熟度较高的 IronRDP；VNC 的 Rust 生态较弱，编码支持与延迟在 M0 先做原型验证，M6 正式实现，若无法达到体验对等则退回前端渲染方案并在文档中记录例外。
 
-**D6 例外记录（2026-12-30，M6）**：VNC 当前采用退路方案——`src-tauri/src/vnc.rs` 只做 WebSocket ↔ TCP 代理，解码与渲染仍在 WebView 里由 `front/plugins/vnc-remote-desktop` 的 noVNC 1.6.0 完成，前端 canvas 绘制、键鼠/剪贴板/缩放仍走 noVNC。RDP 同样是 `src-tauri/src/rdp.rs` 做 RDCleanPath 代理 + TLS/TOFU 指纹，前端 `ironrdp-wasm` 解码渲染。原因：Rust 侧 VNC 编码覆盖（Raw/CopyRect/Hextile/Zlib/Tight/JPEG 等）与延迟尚未验证；目前优先保证与 v1 体验对齐。**待办**：VNC 编码覆盖/延迟基准测试、Docker VNC/RDP 集成测试、按测得数据决定是否改回 Rust 解码。详见 `docs/m6-status.md`。
+**D6 例外记录（2026-12-30，M6）**：VNC 当前采用退路方案——`src-tauri/src/vnc.rs` 只做 WebSocket ↔ TCP 代理，解码与渲染仍在 WebView 里由 `front/plugins/vnc-remote-desktop` 的 noVNC 1.6.0 完成，前端 canvas 绘制、键鼠/剪贴板/缩放仍走 noVNC。RDP 同样是 `src-tauri/src/rdp.rs` 做 RDCleanPath 代理 + TLS/TOFU 指纹，前端 `ironrdp-wasm` 解码渲染。原因：Rust 侧 VNC 编码覆盖（Raw/CopyRect/Hextile/Zlib/Tight/JPEG 等）与延迟尚未验证；目前优先保证与 v1 体验对齐。**待办**：VNC 编码覆盖/延迟基准测试、Docker VNC/RDP 集成测试、按测得数据决定是否改回 Rust 解码。详见 `docs/migration/m6-status.md`。
 
 ### 3.3 插件模型
 
@@ -164,12 +164,12 @@ D6 说明：v1 的 RDP/VNC 后端插件只是 WebSocket/协议代理，实际解
 | M0 | 仓库骨架、Cargo workspace、Tauri 窗口、Angular 桥接、打包与更新器探针、WebView 兼容 spike（xterm/noVNC/IME/剪贴板） | 三平台能构建并运行本地 PTY + xterm；spike 结论记录到 docs — **基本完成**（Windows/macOS 真机手测与干净环境基线待补） |
 | M1 | `yaet-core`：原子配置存储、profile/proxy/tunnel/known_hosts、v1 导入器；`yaet-cipher` + `yaet-keyring` | 真实 v1 数据迁移通过；密文 golden vectors 全绿 — **已完成** |
 | M2 | `yaet-exec` + `yaet-policy` + approval queue + `yaet-audit` + 核心 agent 工具 | 三行/两行审计、fail-closed、deny 地板、profile-only 测试全绿 — **已完成** |
-| M3 | SSH 连接器闭环：PTY、exec、SFTP、SCP、端口转发、代理、known hosts、会话池/重连/录制 | **已完成**。SSH 功能对照表见 `docs/m3-ssh-parity.md`；Docker 集成测试（sshd）通过 |
+| M3 | SSH 连接器闭环：PTY、exec、SFTP、SCP、端口转发、代理、known hosts、会话池/重连/录制 | **已完成**。SSH 功能对照表见 `docs/migration/m3-ssh-parity.md`；Docker 集成测试（sshd）通过 |
 | M4 | `yaet-surfaces`：MCP / ACP / CLI 原生实现；AI chat 与 provider 接入 | v1 的 MCP/ACP 客户端可指向 v2；stdio 行为测试通过 — **已完成**（AI chat 仅 21 共享工具、多会话未 e2e） |
 | M5 | Telnet、串口、FTP、Samba、WinRM + 文件浏览器组件 | 每类连接器有集成/演示路径；Samba/WinRM 风险已关闭 — **基本完成**（WinRM 交互终端桥未接；插件连接器依赖插件运行时） |
 | M6 | RDP、VNC 远程桌面：Rust 后端协议/解码 + 前端 canvas 渲染（连接/输入/剪贴板/缩放） | 与 v1 远程桌面体验对齐；VNC 编码覆盖与延迟达标（否则记录退回前端渲染的例外）— **已完成**（D6 退路例外已记录，剩余对比基准非阻塞） |
 | M7 | 云同步（git）、设置备份、托盘/菜单/快捷键/通知、自动更新、v1→v2 迁移向导 | RC 构建、三平台安装包、迁移路径演练通过 — **代码与发布流水线完成**；首次 `yaet2-v8.3.0` 四平台产物发布验证收尾（macOS 公证 / Windows WebView2 检测待补） |
-| M8 | Beta 发布、e2e 全平台回归、插件 SDK v2、性能复测 | 性能指标达标，文档更新，v1 进入维护模式 — **进行中**（插件运行时/SDK v2 已落地：`yaet-plugin` crate + sidecar JSON-RPC + `yaet-plugin://` iframe 前端 + WebDAV 示例与 Docker 集成测试；Beta 发布/e2e CI/性能复测待做） |
+| M8 | Beta 发布、e2e 全平台回归、插件 SDK v2、性能复测 | 性能指标达标，文档更新，v1 进入维护模式 — **进行中**（插件运行时/SDK v2、同机性能基线与 CI 门禁、三平台 e2e——Linux/Windows 真壳 + macOS Playwright mock-shell——已落地；Beta 发布演练、真机手测清单、安全回归补齐待做） |
 
 估算（参考，单人不确定度大）：Rust 后端 + 复用 Angular 约 5–8 个月；连 UI 一起重写 7–10 个月。2–3 人并行可在 3–5 个月推进到 M8，其中 M0–M3 是主链路不可并行压缩太多，M5/M6/前端适配/打包可并行。
 
@@ -186,9 +186,16 @@ D6 说明：v1 的 RDP/VNC 后端插件只是 WebSocket/协议代理，实际解
 
 - 包格式：Windows NSIS、Linux AppImage + deb、macOS dmg + zip。
 - `tauri-plugin-updater`：签名密钥 + GitHub release + `latest.json`；渠道保持 latest / prerelease。
-- v1 无法自动升级到 v2（更新器与包标识不同）：提供一次性安装 + 迁移向导；从 `~/.yaet` 导入到 `~/.yaet2`，keyring 复用 production 身份，无需重新输入 master key。
 - v2 使用新 appId/bundle identifier `io.github.invince.yaet`（v1 为 `io.github.invince`），二进制名 `yaet`（方便 GUI/CLI/MCP/ACP 同一入口），允许与 v1 并存安装；两版各写各的配置目录，无并发写冲突。应用显示名/更新签名密钥/发布仓库待定。
 - macOS 签名与公证、Windows WebView2 运行时检测/静默安装、Linux WebKitGTK 依赖需在 M0/M7 验证。
+
+### 8.1 v1 -> v2 迁移（摘要）
+
+- v1 无法自动升级到 v2（更新器与包标识不同）：采用一次性安装 + 迁移向导。
+- 配置目录：v1 `~/.yaet` / `~/.yaet-debug`，v2 `~/.yaet2` / `~/.yaet2-debug`（两版并存，互不覆盖）。
+- 导入内容：profiles / secrets / tunnels / known_hosts / settings / cloud / ai 等 v1 JSON 数据（格式保持兼容，见 5.2）；从 `~/.yaet` 读取并写入 `~/.yaet2` 前备份，不修改 v1 目录。
+- 密钥：keyring 复用 production 身份，正常情况下无需重新输入 master key；无系统 keyring 的环境保留 `~/.yaet2/.keyring.json`（0600）回退语义，必要时可从 `~/.yaet/.keyring.json` 读取作为导入来源。
+- 插件：v1 JS 插件不直接兼容 v2（v2 使用 sidecar JSON-RPC + iframe 前端模型），需按 v2 插件 SDK 移植。
 
 ## 9. 风险与缓解
 
@@ -207,9 +214,9 @@ D6 说明：v1 的 RDP/VNC 后端插件只是 WebSocket/协议代理，实际解
 ## 10. 开放问题（实施前需拍板）
 
 1. 应用显示名已定：**Yet Another Endpoint Toolkit（YAET）**；发布仓库与更新签名密钥已定（`invince/YAET-v2` + release secrets），渠道规则为 tag 含 `-` 即 prerelease。
-2. macOS e2e 策略与四平台（Linux x86_64/arm64、Windows x64、macOS arm64）CI 矩阵：当前 CI 仅 check + Linux bundle probe，e2e 仅本地 Linux。
+2. macOS e2e 策略与四平台（Linux x86_64/arm64、Windows x64、macOS arm64）CI 矩阵：**已定并落地（M8）**——Linux/Windows 真壳（tauri-driver + WebKitWebDriver/msedgedriver），macOS 无原生 WebDriver 采用 Playwright + mock shell 降级（计划 §7）；`e2e.yml` 跑三平台真壳/降级套件，`ci.yml` 的 `e2e-mock` 在 PR 上跑三平台渲染器回归。详见 `docs/migration/m8-e2e.md`。
 3. v1 功能范围的"必须对等"清单，以及可延期项：插件运行时/SDK（M8）、WinRM 交互终端、VNC/RDP Rust 解码（D6 例外已定）。
-4. D6 退路：已按实测决定维持前端 noVNC / ironrdp-wasm 解码（见 `m6-status.md` / `m6-benchmark.md`）；待补输入往返延迟与多编码/帧率对比。
+4. D6 退路：已按实测决定维持前端 noVNC / ironrdp-wasm 解码（见 `docs/migration/m6-status.md` / `docs/migration/m6-benchmark.md`）；待补输入往返延迟与多编码/帧率对比。
 
 ## 11. v1 参考位置
 

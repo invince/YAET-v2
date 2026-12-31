@@ -22,6 +22,29 @@ jobs:
       - run: npm ci --prefix front
       - run: npm --prefix front run build
 
+  e2e-mock:
+    # Cross-platform renderer regression (Linux/Windows/macOS): Playwright
+    # Chromium + the mock Tauri shell loads the real built renderer. macOS has
+    # no native WebDriver for WKWebView; real-shell specs run in e2e.yml.
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: front/package-lock.json
+      - run: npm ci --prefix front
+      - run: npm --prefix front run build
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Run mock-shell e2e
+        run: npx playwright test --config front/e2e/mock/playwright.config.ts
+
   rust-test:
     runs-on: ubuntu-latest
     steps:

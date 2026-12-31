@@ -1,42 +1,132 @@
-name: E2E (manual)
+name: E2E
 
-# Tauri e2e runs a real window through tauri-driver + WebKitWebDriver, so it is
-# manual/release-only (fast PR CI stays unit + build + Rust).
+# Cross-platform e2e regression (M8):
+#  - Linux: real Tauri window via tauri-driver + WebKitWebDriver (Xvfb)
+#  - Windows: real Tauri window via tauri-driver + msedgedriver
+#  - macOS: no native WebDriver for WKWebView → Playwright + mock shell
+#    (degraded fallback decided in docs/tauri-v2-rewrite-plan.md §7)
+# The same mock-shell suite also runs on Linux/Windows in ci.yml for PRs.
 on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - 'docs/**'
+      - '**.md'
   workflow_dispatch:
     inputs:
       ssh:
-        description: 'Run the SSH tab spec against the sshd container'
+        description: 'Run the SSH tab spec against the sshd container (Linux only)'
         required: false
         default: 'false'
 
+concurrency:
+  group: e2e-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  e2e:
+  linux-real-shell:
     runs-on: ubuntu-24.04
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
+          cache-dependency-path: |
+            front/package-lock.json
+            package-lock.json
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - name: Install system deps
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libsoup-3.0-dev \
-            librsvg2-dev build-essential libssl-dev file libxdo-dev libayatana-appindicator3-dev xvfb webkit2gtk-driver
-      - run: npm install
+            librsvg2-dev build-essential libssl-dev file libxdo-dev libayatana-appindicator3-dev \
+            xvfb webkit2gtk-driver x11-utils procps
+      - name: Install tauri-driver
+        run: cargo install tauri-driver --locked
+      - run: npm ci
       - run: npm ci --prefix front
-      - name: Build Tauri debug binary
+      - name: Build Tauri debug binary (bundled renderer)
         run: npm --prefix front run build && npx tauri build --debug --no-bundle
-      - name: Build angular dev server? (not needed; debug bundle embeds dist)
-        run: echo ok
-      - name: Run e2e
-        run: xvfb-run -a npm run test:e2e
-      - name: Run ssh e2e
+      - name: Run real-shell specs
+        run: |
+          xvfb-run -a npx wdio run front/e2e/wdio.conf.ts \
+            --spec front/e2e/specs/smoke.e2e.ts \
+            --spec front/e2e/specs/local-terminal.e2e.ts \
+            --spec front/e2e/specs/masterkey.e2e.ts
+      - name: Run SSH e2e against sshd container
         if: ${{ github.event.inputs.ssh == 'true' }}
         run: |
           docker compose -f integration/docker-compose.yml -f integration/docker-compose.e2e.yml up -d --build --wait sshd
-          YAET_E2E_SSH_CONTAINER=1 YAET_E2E_SSH_PORT=2223 xvfb-run -a npm run test:e2e -- --spec front/e2e/specs/ssh.e2e.ts
+          YAET_E2E_SSH_CONTAINER=1 YAET_E2E_SSH_PORT=2223 xvfb-run -a npx wdio run front/e2e/wdio.conf.ts \
+            --spec front/e2e/specs/ssh.e2e.ts
           docker compose -f integration/docker-compose.yml -f integration/docker-compose.e2e.yml down -v --remove-orphans
+      - name: Mock-shell renderer regression (same runner)
+        run: |
+          npx playwright install --with-deps chromium
+          npx playwright test --config front/e2e/mock/playwright.config.ts
+
+  windows-real-shell:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            front/package-lock.json
+            package-lock.json
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Install tauri-driver
+        run: cargo install tauri-driver --locked
+      - name: Resolve msedgedriver matching the installed Edge / WebView2
+        shell: pwsh
+        run: |
+          $edgePath = @(
+            "C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
+            "C:\Program Files\Microsoft\Edge\Application\msedge.exe"
+          ) | Where-Object { Test-Path $_ } | Select-Object -First 1
+          $version = (Get-Item $edgePath).VersionInfo.ProductVersion
+          $major = $version.Split('.')[0]
+          Write-Host "Edge $version (major $major)"
+          $latest = Invoke-WebRequest -UseBasicParsing "https://msedgedriver.microsoft.com/LATEST_RELEASE_${major}_WINDOWS"
+          $driverVersion = $latest.Content.Trim()
+          Write-Host "msedgedriver $driverVersion"
+          Invoke-WebRequest -UseBasicParsing "https://msedgedriver.microsoft.com/${driverVersion}/edgedriver_win64.zip" -OutFile edgedriver.zip
+          Expand-Archive -Path edgedriver.zip -DestinationPath msedgedriver -Force
+          "MSEDGEDRIVER=$((Resolve-Path 'msedgedriver/msedgedriver.exe').Path)" | Out-File -FilePath $env:GITHUB_ENV -Append
+      - run: npm ci
+      - run: npm ci --prefix front
+      - name: Build Tauri debug binary (bundled renderer)
+        run: npm --prefix front run build; npx tauri build --debug --no-bundle
+      - name: Run real-shell specs
+        run: npx wdio run front/e2e/wdio.conf.ts --spec front/e2e/specs/smoke.e2e.ts --spec front/e2e/specs/local-terminal.e2e.ts --spec front/e2e/specs/masterkey.e2e.ts
+
+  macos-mock-shell:
+    # macOS has no native WebDriver for WKWebView. Degraded fallback per plan
+    # §7: Playwright Chromium + mock shell drives the real built renderer.
+    # Real-shell macOS behaviour (IME, clipboard, drag-drop) remains on the
+    # documented manual checklist.
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            front/package-lock.json
+            package-lock.json
+      - run: npm ci
+      - run: npm ci --prefix front
+      - run: npm --prefix front run build
+      - name: Mock-shell renderer regression
+        run: |
+          npx playwright install chromium
+          npx playwright test --config front/e2e/mock/playwright.config.ts

@@ -78,7 +78,7 @@
 - [x] RDP RDCleanPath 代理（TLS 1.2 + TOFU 指纹）+ ironrdp-wasm 前端
 - [x] Docker x11vnc / xrdp 集成测试（`vnc_integration`、`rdp_integration`）
 - [x] 代理层基准 + 真实 WebView 首帧 / 5 分钟 RSS/CPU 基准
-- [~] D6：保留前端解码退路例外（已记录于 plan / `m6-status.md` / `m6-benchmark.md`）
+- [~] D6：保留前端解码退路例外（已记录于 plan / `docs/migration/m6-status.md` / `docs/migration/m6-benchmark.md`）
 - [ ] 输入往返延迟、多 VNC 编码组合、高变化画面帧率对比
 - [ ] Rust 后端 VNC/RDP 解码（目标态，当前明确豁免）
 
@@ -102,7 +102,8 @@
 ## M8 — Beta 发布、全平台回归、插件 SDK、性能复测
 
 - [ ] Beta 发布流程与渠道切换（prerelease tag 规则已预留）
-- [ ] 全平台 e2e 回归（当前 e2e 仅 Linux 本地跑过；CI 无 e2e job）
+- [x] 全平台 e2e 回归：Linux/Windows `e2e.yml` 真壳（tauri-driver + WebKitWebDriver/msedgedriver，smoke/local-terminal/masterkey + 可选 SSH），macOS 降级 Playwright + mock shell；`ci.yml` 的 `e2e-mock` 在三平台跑渲染器回归（9 用例本地通过）；见 `docs/migration/m8-e2e.md` / `front/e2e/README.md`
+- [ ] 真机手测（中文 IME / 剪贴板 / 拖拽 / 托盘 / 文件对话框）在 macOS、Windows 上执行
 - [x] 插件运行时（sidecar JSON-RPC + `yaet-plugin://` iframe 前端）与 v2 插件 SDK（`crates/yaet-plugin`：manifest hash/完整性、channel 双门禁 + crown jewels、sidecar stdio JSON-RPC、capability 过滤、lazy 启动/空闲回收、`plugins.*` Tauri 命令与前端桥接；10 个 bundled 插件元数据进入 merged manifest）
 - [x] 10 个 v1 bundled 插件迁入 v2 架构（前端代码与 Rust 连接器/ops 已落地；插件元数据由 `yaet-plugin` 提供，manifest 哈希与 enabled 通道经 `plugins.list` / `plugins.getMergedManifest` 暴露）
 - [x] 外部插件示例与文档：`ext-plugins-example/webdav-file-explorer`（Python sidecar + 沙箱前端）、`docs/plugin-sdk.md`、Docker WebDAV 集成测试（`webdav_integration`）
@@ -117,4 +118,4 @@
 - **M5 基本完成**，缺口是 WinRM 交互终端桥与插件连接器。
 - **M6 完成并记录 D6 退路例外**，剩余的是非阻塞的对比基准。
 - **M7 代码与发布完成**，`yaet2-v8.3.0` 四平台产物已发布；缺实机安装/更新演练、macOS 公证、Windows WebView2 检测。
-- **M8 进行中**：插件运行时/SDK 已落地（`yaet-plugin` + 外部 sidecar + iframe 前端 + WebDAV 示例/Docker 集成）；Beta 发布、多平台 e2e 回归、性能复测仍是最大块工作。
+- **M8 进行中**：插件运行时/SDK、同机性能基线与 CI 门禁、三平台 e2e（Linux/Windows 真壳 + macOS Playwright mock-shell）已落地；Beta 发布演练、macOS/Windows 真机手测清单、剩余安全回归和文档定稿待做。

@@ -113,8 +113,8 @@ surface (21 shared tools, `yaet-surfaces` CLI); **Test** = automated coverage in
   >64 KiB truncation); run with `--test-threads=1`.
 - Frontend (Angular/Vitest-Karma specs): **551 passed**.
 - Cipher cross-language golden fixtures verified from JS and Rust.
-- E2E (Linux + Xvfb): `smoke`, `local-terminal`, `masterkey`, `ssh`, `remote-desktop-bench` specs exist; not yet in CI or on Windows/macOS.
-- Missing: cross-platform e2e CI, remaining v1 `*.spec.js` security-semantics regression tests, real-desktop (GPU) performance re-test.
+- E2E: real-shell suite (WebdriverIO + tauri-driver) runs `smoke`/`local-terminal`/`masterkey` on Linux and Windows in `.github/workflows/e2e.yml` (+ optional SSH container, Linux); macOS uses the Playwright + mock-shell renderer suite (`front/e2e/mock`, 9 cases, also in PR CI on Linux/Windows/macOS); bench specs (`remote-desktop-bench`, `terminal-latency-bench`, `session-memory-bench`) gated on `YAET_E2E_BENCH`. See `docs/migration/m8-e2e.md`.
+- Missing: macOS/Windows manual real-shell checklist (IME/clipboard/drag), remaining v1 `*.spec.js` security-semantics regression tests, real-desktop (GPU) performance re-test.
 
 ## 8. Priority rollout implied by this matrix
 
