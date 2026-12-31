@@ -44,6 +44,22 @@ https://github.com/invince/YAET-v2/releases
 | Windows x64 | NSIS installer |
 | macOS arm64 | app, dmg |
 
+### Quick Install
+
+**Linux** (AppImage + desktop entry + `yaet2` CLI):
+
+```bash
+curl -sSL https://raw.githubusercontent.com/invince/YAET-v2/main/scripts/install.sh | bash
+```
+
+**Windows** (NSIS silent install + `yaet2.cmd` on PATH):
+
+```powershell
+irm https://raw.githubusercontent.com/invince/YAET-v2/main/scripts/install.ps1 | iex
+```
+
+> Linux note: the installer sets `WEBKIT_DISABLE_DMABUF_RENDERER=1` in the generated desktop entry to avoid black windows on some Linux/NVIDIA WebKitGTK setups.
+
 ## Key Features
 
 ### 🖥️ Terminal Connections

@@ -44,6 +44,22 @@ https://github.com/invince/YAET-v2/releases
 | Windows x64 | NSIS 安装包 |
 | macOS arm64 | app、dmg |
 
+### 一键安装
+
+**Linux**（AppImage + desktop entry + `yaet2` CLI）：
+
+```bash
+curl -sSL https://raw.githubusercontent.com/invince/YAET-v2/main/scripts/install.sh | bash
+```
+
+**Windows**（NSIS 静默安装 + `yaet2.cmd` 加入 PATH）：
+
+```powershell
+irm https://raw.githubusercontent.com/invince/YAET-v2/main/scripts/install.ps1 | iex
+```
+
+> Linux 说明：安装脚本会在生成的 desktop entry 中默认设置 `WEBKIT_DISABLE_DMABUF_RENDERER=1`，以避免部分 Linux/NVIDIA WebKitGTK 环境下窗口全黑。
+
 ## 主要功能
 
 ### 🖥️ 终端连接
