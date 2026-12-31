@@ -6,6 +6,7 @@ pub mod ai_commands;
 pub mod approval_bridge;
 pub mod audit;
 pub mod cloud;
+pub mod desktop;
 pub mod support;
 pub mod rdp;
 pub mod vnc;
@@ -1829,6 +1830,84 @@ async fn setting_backup_restore_from_path(path: String) -> Result<Value, String>
     .await
 }
 
+fn terminal_notify_inner(app: AppHandle, payload: Value) -> Value {
+    // Drive the async notifier on a dedicated runtime (called from commands
+    // that may already be inside a Tokio context).
+    let rt = tokio::runtime::Runtime::new().unwrap_or_else(|_| {
+        tokio::runtime::Builder::new_current_thread().enable_all().build().expect("tokio")
+    });
+    rt.block_on(crate::desktop::terminal_notify(&app, payload))
+}
+
+#[tauri::command]
+async fn terminal_notify(app: AppHandle, payload: Value) -> Result<Value, String> {
+    crate::audit::run_command::<_, _, Value, String>(
+        "terminal.notify",
+        serde_json::json!({}),
+        move || async move { Ok(terminal_notify_inner(app, payload)) },
+    )
+    .await
+}
+
+#[tauri::command]
+async fn desktop_set_close_to_tray(enabled: bool, state: State<'_, std::sync::Arc<crate::desktop::DesktopState>>) -> Result<(), String> {
+    crate::audit::run_command::<_, _, (), String>(
+        "desktop.close-to-tray",
+        serde_json::json!({ "enabled": enabled }),
+        move || async move {
+            state.close_to_tray.store(enabled, std::sync::atomic::Ordering::SeqCst);
+            Ok(())
+        },
+    )
+    .await
+}
+
+#[tauri::command]
+async fn desktop_show_window(app: AppHandle) -> Result<(), String> {
+    crate::audit::run_command::<_, _, (), String>(
+        "desktop.show-window",
+        serde_json::json!({}),
+        move || async move {
+            crate::desktop::show_main_window(&app);
+            Ok(())
+        },
+    )
+    .await
+}
+
+#[tauri::command]
+async fn desktop_hide_window(app: AppHandle) -> Result<(), String> {
+    crate::audit::run_command::<_, _, (), String>(
+        "desktop.hide-window",
+        serde_json::json!({}),
+        move || async move {
+            crate::desktop::hide_main_window(&app);
+            Ok(())
+        },
+    )
+    .await
+}
+
+#[tauri::command]
+async fn desktop_register_global_shortcut(app: AppHandle) -> Result<(), String> {
+    crate::audit::run_command::<_, _, (), String>(
+        "desktop.register-shortcut",
+        serde_json::json!({}),
+        move || async move { crate::desktop::register_global_shortcut(&app) },
+    )
+    .await
+}
+
+#[tauri::command]
+async fn check_for_updates(app: AppHandle) -> Result<Value, String> {
+    crate::audit::run_command::<_, _, Value, String>(
+        "desktop.check-updates",
+        serde_json::json!({}),
+        move || async move { Ok(crate::desktop::check_for_updates(&app, true).await) },
+    )
+    .await
+}
+
 pub fn run() {
     let recorder = RecorderState {
         registry: Arc::new(SessionRecorderRegistry::new(
@@ -1836,8 +1915,36 @@ pub fn run() {
         )),
     };
     tauri::Builder::default()
+        .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_process::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
+        .menu(|app| crate::desktop::build_menu(app))
+        .on_menu_event(|app, event| crate::desktop::handle_menu_event(app, event.id.as_ref()))
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                if let Some(state) = window.app_handle().try_state::<std::sync::Arc<crate::desktop::DesktopState>>() {
+                    if state.close_to_tray.load(std::sync::atomic::Ordering::SeqCst) {
+                        api.prevent_close();
+                        crate::desktop::hide_main_window(window.app_handle());
+                    }
+                }
+            }
+        })
         .setup(|app| {
-            app.manage(tunnels::TunnelState::new(tunnel_sinks(&app.handle().clone())));
+            let handle = app.handle().clone();
+            app.manage(tunnels::TunnelState::new(tunnel_sinks(&handle)));
+            let desktop = std::sync::Arc::new(crate::desktop::DesktopState::default());
+            // Default: closing hides to tray when the tray is available.
+            desktop.close_to_tray.store(true, std::sync::atomic::Ordering::SeqCst);
+            app.manage(desktop);
+            let _ = crate::desktop::build_tray(&handle);
+            let _ = crate::desktop::register_global_shortcut(&handle);
+            let handle2 = handle.clone();
+            tauri::async_runtime::spawn(async move {
+                let _ = crate::desktop::check_for_updates(&handle2, false).await;
+            });
             Ok(())
         })
         .manage(yaet_ops::pty::PtyState::default())
@@ -1915,7 +2022,13 @@ pub fn run() {
             setting_backup,
             setting_backup_restore,
             setting_backup_to_path,
-            setting_backup_restore_from_path
+            setting_backup_restore_from_path,
+            terminal_notify,
+            desktop_set_close_to_tray,
+            desktop_show_window,
+            desktop_hide_window,
+            desktop_register_global_shortcut,
+            check_for_updates
         ])
         .run(tauri::generate_context!())
         .expect("error while running YAET2");

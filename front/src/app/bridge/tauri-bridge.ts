@@ -140,6 +140,9 @@ const CORE_SEND_CHANNELS = [
   'tunnels.reload',
   'trigger-native-clipboard-paste',
   'check-for-updates',
+  'desktop.close-to-tray',
+  'desktop.show-window',
+  'desktop.hide-window',
   'ai.command-approved',
   'ai.command-rejected',
   'policy.approval-approved',
@@ -712,14 +715,20 @@ function compatSend(channel: string, data?: unknown): void {
         });
       break;
     }
-    case 'cloud.upload':
-      return await invoke('cloud_upload', { data: payload, strategy: payload?.['strategy'] });
-    case 'cloud.download':
-      return await invoke('cloud_download', { data: payload, strategy: payload?.['strategy'] });
-    case 'setting.backup':
-      return await invoke('setting_backup', { items: Array.from((payload?.['items'] ?? []) as string[]) });
-    case 'setting.backup.restore':
-      return await invoke('setting_backup_restore');
+    case 'desktop.close-to-tray':
+      void invoke('desktop_set_close_to_tray', { enabled: Boolean((payload as any)?.['enabled']) }).catch(() => undefined);
+      return;
+    case 'desktop.show-window':
+      void invoke('desktop_show_window').catch(() => undefined);
+      return;
+    case 'desktop.hide-window':
+      void invoke('desktop_hide_window').catch(() => undefined);
+      return;
+    case 'check-for-updates':
+      void invoke('check_for_updates')
+        .then((result: any) => emit('updater.checked', result))
+        .catch((err) => emit('error', { category: 'updater', error: String(err) }));
+      return;
     case 'open-url': {
       const url = String(payload['url'] ?? '');
       if (url) void invoke('open_native_url', { url }).catch(() => undefined);
@@ -749,6 +758,22 @@ async function compatInvoke(channel: string, data?: unknown): Promise<unknown> {
   }
   const payload = (data ?? {}) as any;
   switch (channel) {
+    case 'terminal.notify':
+      return await invoke('terminal_notify', { payload: payload ?? {} });
+    case 'desktop.close-to-tray':
+      return await invoke('desktop_set_close_to_tray', { enabled: Boolean(payload?.enabled) });
+    case 'desktop.show-window':
+      return await invoke('desktop_show_window');
+    case 'desktop.hide-window':
+      return await invoke('desktop_hide_window');
+    case 'cloud.upload':
+      return await invoke('cloud_upload', { data: payload, strategy: payload?.['strategy'] });
+    case 'cloud.download':
+      return await invoke('cloud_download', { data: payload, strategy: payload?.['strategy'] });
+    case 'setting.backup':
+      return await invoke('setting_backup', { items: Array.from((payload?.['items'] ?? []) as string[]) });
+    case 'setting.backup.restore':
+      return await invoke('setting_backup_restore');
     case 'serial.list-ports':
       return await invoke('serial_list_ports');
     case 'masterkey.exists':

@@ -20,8 +20,9 @@ rustls = { version = "0.23", default-features = false, features = ["ring", "logg
 tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "logging", "tls12"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-tauri = { version = "2", features = [] }
+tauri = { version = "2", features = ["tray-icon"] }
 tokio = { version = "1", features = ["rt-multi-thread", "sync", "time"] }
+reqwest = { version = "0.13", default-features = false, features = ["json", "rustls"] }
 yaet-audit = { path = "../crates/yaet-audit" }
 yaet-core = { path = "../crates/yaet-core" }
 yaet-cipher = { path = "../crates/yaet-cipher" }
@@ -34,6 +35,11 @@ yaet-ops = { path = "../crates/yaet-ops" }
 yaet-session = { path = "../crates/yaet-session" }
 yaet-ai = { path = "../crates/yaet-ai" }
 yaet-surfaces = { path = "../crates/yaet-surfaces" }
+tauri-plugin-global-shortcut = "2"
+tauri-plugin-notification = "2"
+tauri-plugin-updater = "2"
+tauri-plugin-dialog = "2"
+tauri-plugin-process = "2"
 
 [dev-dependencies]
 tempfile = "3"
