@@ -1,0 +1,36 @@
+{
+  "id": "s3-file-explorer",
+  "name": "S3 File Explorer",
+  "version": "2.0.0",
+  "description": "YAET v2 external plugin: S3 / S3-compatible file explorer (MinIO, R2, etc.) sidecar + sandboxed iframe UI",
+  "category": "FILE_EXPLORER",
+  "profileType": "S3_FILE_EXPLORER",
+  "icon": "cloud",
+  "enabled": true,
+  "secretTypes": [
+    "LOGIN_PASSWORD"
+  ],
+  "supportedAuthTypes": [
+    "login",
+    "secret"
+  ],
+  "backend": {
+    "entry": "./backend/sidecar.mjs"
+  },
+  "frontend": {
+    "entry": "./frontend/index.js",
+    "profileFormElement": "s3-profile-form"
+  },
+  "ipc": {
+    "send": [],
+    "invoke": [
+      "session.fe.s3.register",
+      "fe.list.s3",
+      "fe.read.s3",
+      "fe.write.s3",
+      "fe.delete.s3",
+      "fe.rename.s3"
+    ],
+    "on": []
+  }
+}
