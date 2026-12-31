@@ -242,3 +242,23 @@ fn daily_path_retention_and_target_resolution() {
         Some("local")
     );
 }
+
+#[test]
+#[serial]
+fn retention_zero_deletes_today_and_env_override_applies() {
+    let dir = tempfile::tempdir().unwrap();
+    let _guard = EnvGuard::set(&[
+        ("YAET_AUDIT_RETENTION_DAYS", Some("0")),
+        ("YAET_AUDIT_LOG_DIR", Some(dir.path().to_str().unwrap())),
+        ("YAET_AUDIT_LOG_PATH", None),
+    ]);
+    let now = Local.with_ymd_and_hms(2026, 12, 6, 12, 0, 0).unwrap();
+    let today = dir.path().join("audit-2026-12-06.log");
+    fs::write(&today, "{}\n").unwrap();
+    assert_eq!(retention_days(), 0.0);
+    cleanup_old_logs(dir.path(), retention_days(), &now);
+    assert!(!today.exists(), "retention 0 deletes today's log too");
+
+    let _guard14 = EnvGuard::set(&[("YAET_AUDIT_RETENTION_DAYS", Some("14.5"))]);
+    assert_eq!(retention_days(), 14.5);
+}

@@ -630,3 +630,29 @@ async fn socks5_forward_reaches_sshd_and_local_forward_counts_bytes() {
     conn.close().await;
     drop(dir);
 }
+
+#[tokio::test]
+async fn ssh_metrics_reports_cpu_mem_and_disk() {
+    let Some((_dir, _kh, conn)) = connect().await else {
+        return;
+    };
+    let (first, raw) = yaet_ops::pty::collect_ssh_metrics(&conn, None)
+        .await
+        .expect("metrics probe");
+    assert!(first.cpu.is_none(), "first sample only primes the CPU delta");
+    let mem = first.mem.expect("meminfo parsed");
+    let disk = first.disk.expect("df parsed");
+    assert!((0.0..=100.0).contains(&mem), "mem={mem}");
+    assert!((0.0..=100.0).contains(&disk), "disk={disk}");
+    let raw = raw.expect("raw cpu counters");
+
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    let (second, raw2) = yaet_ops::pty::collect_ssh_metrics(&conn, Some(raw))
+        .await
+        .expect("second metrics probe");
+    assert!(raw2.is_some());
+    let cpu = second.cpu.expect("second sample has cpu delta");
+    assert!((0.0..=100.0).contains(&cpu), "cpu={cpu}");
+    assert!(second.mem.is_some());
+    assert!(second.disk.is_some());
+}

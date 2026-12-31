@@ -842,3 +842,55 @@ async fn agent_ask_without_channel_returns_clear_error_code() {
         "error should be explicit: {err}"
     );
 }
+
+#[tokio::test]
+async fn context_accepts_explicit_request_id() {
+    assert!(current_request_id().is_none());
+    let ctx = ExecutionContext::new("mcp").with_request_id("req_explicit");
+    assert_eq!(ctx.request_id, "req_explicit");
+    with_execution_context(ctx, || async {
+        assert_eq!(current_request_id().as_deref(), Some("req_explicit"));
+    })
+    .await;
+    assert!(current_request_id().is_none());
+}
+
+#[tokio::test]
+#[serial]
+async fn policy_bypass_matrix_agrees_across_sources() {
+    // The same destructive action through each agent surface must produce the
+    // same denial and the same linked ingress/decision audit chain.
+    for source in ["mcp", "acp", "ai"] {
+        let audit = TempAudit::new();
+        let called = Arc::new(AtomicUsize::new(0));
+        let called_clone = called.clone();
+        let res = run_tool(
+            RunToolOptions::new("scp_delete_file", source)
+                .with_args(json!({"profileId": "p1", "path": "/tmp/x"})),
+            move || {
+                let called = called_clone.clone();
+                async move {
+                    called.fetch_add(1, Ordering::SeqCst);
+                    Ok(json!({"ok": true}))
+                }
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(called.load(Ordering::SeqCst), 0, "{source}");
+        assert_eq!(res["ok"], false, "{source}");
+        assert_eq!(res["code"], "POLICY_DENIED", "{source}");
+        assert_eq!(res["policyId"], "deny-files-delete", "{source}");
+        let entries = audit.entries();
+        let ingress: Vec<&Value> = entries.iter().filter(|e| e["phase"] == "ingress").collect();
+        let decision: Vec<&Value> = entries.iter().filter(|e| e["phase"] == "decision").collect();
+        assert_eq!(ingress.len(), 1, "{source}: {entries:?}");
+        assert_eq!(decision.len(), 1, "{source}: {entries:?}");
+        assert_eq!(entries.len(), 2, "{source}: deny writes ingress + decision only");
+        assert_eq!(ingress[0]["requestId"], decision[0]["requestId"]);
+        assert_eq!(ingress[0]["caller"], source);
+        assert_eq!(decision[0]["caller"], source);
+        assert_eq!(decision[0]["decision"], "deny");
+        assert_eq!(decision[0]["policyId"], "deny-files-delete");
+    }
+}

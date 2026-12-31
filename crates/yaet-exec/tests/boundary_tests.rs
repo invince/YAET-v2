@@ -240,3 +240,46 @@ fn adapters_do_not_call_run_tool_directly() {
         }
     }
 }
+
+#[test]
+fn ops_do_not_depend_on_execution_policy_or_audit() {
+    // v1 runtime/ops guard: auditing lives at the dispatch point, so the ops
+    // layer must stay below the execution lifecycle.
+    let manifest = read("crates/yaet-ops/Cargo.toml");
+    let deps = dependency_block(&manifest, "dependencies");
+    for forbidden in ["yaet-policy", "yaet-exec", "yaet-audit", "tauri"] {
+        assert!(
+            !deps.contains(forbidden),
+            "yaet-ops must not depend on {forbidden}:\n{deps}"
+        );
+    }
+}
+
+#[test]
+fn surfaces_reach_tool_registry_only_through_dispatch() {
+    // Only crates/yaet-surfaces/src/tools.rs may call registry.call directly;
+    // every other surface has to go through dispatch -> run_tool.
+    let mut offenders = Vec::new();
+    for rel in [
+        "src-tauri/src/lib.rs",
+        "src-tauri/src/ai_commands.rs",
+        "crates/yaet-surfaces/src/mcp.rs",
+        "crates/yaet-surfaces/src/acp.rs",
+        "crates/yaet-surfaces/src/cli.rs",
+        "crates/yaet-surfaces/src/ai_chat.rs",
+        "crates/yaet-surfaces/src/ssh_config.rs",
+        "crates/yaet-surfaces/src/profiles_import.rs",
+    ] {
+        let src = read(rel);
+        for (idx, line) in src.lines().enumerate() {
+            let code = line.split("//").next().unwrap_or("");
+            if code.contains("registry.call(") || code.contains(".registry.call(") {
+                offenders.push(format!("{rel}:{}", idx + 1));
+            }
+        }
+    }
+    assert!(
+        offenders.is_empty(),
+        "surfaces must dispatch through tools::dispatch: {offenders:?}"
+    );
+}

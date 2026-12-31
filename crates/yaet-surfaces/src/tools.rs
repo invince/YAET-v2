@@ -111,6 +111,26 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn dispatch_denies_destructive_tool_across_surfaces() {
+        let dir = tempfile::tempdir().unwrap();
+        let runtime = crate::load_runtime_at(dir.path().to_path_buf()).unwrap();
+        for source in ["mcp", "acp", "ai"] {
+            let res = dispatch(
+                &runtime,
+                "scp_delete_file",
+                json!({"profileId": "p1", "path": "/tmp/x"}),
+                source,
+                None,
+            )
+            .await;
+            let value = res.value.expect("denial is an in-band tool result");
+            assert_eq!(value["ok"], false, "{source}: {value}");
+            assert_eq!(value["code"], "POLICY_DENIED", "{source}: {value}");
+            assert_eq!(value["policyId"], "deny-files-delete", "{source}: {value}");
+        }
+    }
+
+    #[tokio::test]
     async fn dispatch_without_approval_channel_is_fail_closed() {
         let runtime = temp_runtime_ask_exec();
         let res = dispatch(

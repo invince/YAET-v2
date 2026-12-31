@@ -33,10 +33,10 @@ surface (21 shared tools, `yaet-surfaces` CLI); **Test** = automated coverage in
 
 | v1 capability | Runtime | UI | MCP/CLI | Test | Status |
 |---|---|---|---|---|---|
-| Policy engine (verbs, command rules, matcher, deny rules) | `yaet-policy/*` (all action verbs incl. v1 connectors) | rules consumed by exec | all MCP/ACP/CLI calls | `policy/tests/policy_tests.rs` | ✅ |
-| Grants / persisted decisions | `yaet-policy/grants.rs` | — | — | `policy_tests.rs` | ✅ |
+| Policy engine (verbs, command rules, matcher, deny rules) | `yaet-policy/*` (all action verbs incl. v1 connectors) | rules consumed by exec | all MCP/ACP/CLI calls | `policy/tests/policy_tests.rs`, `exec/tests/exec_tests.rs`, `surfaces/src/tools.rs` dispatch matrix | ✅ includes sanitize/defaults/fail-safe and cross-surface bypass matrix |
+| Grants / persisted decisions | `yaet-policy/grants.rs` | — | — | `grants_tests.rs`, `approval_queue_tests.rs` | ✅ structured scopes, persistence, expiry, revoke, corrupt/newer schema ignored |
 | Approval queue + rules | `yaet-policy/approval_queue.rs`, `approval_rules.rs`, `src-tauri/approval_bridge.rs` | tunnel public-bind + AI tool approval dialogs (`ai.command-pending` / `policy.approval-pending`, resolved via `tunnels_resolve_approval`) | — | `approval_queue_tests.rs`, tunnels unit test, frontend approval dispatch specs | ✅ GUI tunnel + AI tool loop wired; headless MCP/ACP has no UI channel → `ask` fails closed by design |
-| Audit log (`ingress → decision → result`, redaction, retention) | `yaet-audit`, `yaet-exec/audit.rs` | all GUI writes | `yaet-surfaces` audited CLI | `audit/tests/audit_tests.rs` | ✅ |
+| Audit log (`ingress → decision → result`, redaction, retention) | `yaet-audit`, `yaet-exec/audit.rs` | all GUI writes | `yaet-surfaces` audited CLI | `audit/tests/audit_tests.rs` | ✅ including retention 0 and requestId linkage |
 | Execution lifecycle (agent / human / toolRunner, single pipeline) | `yaet-exec/*` | — | shared by MCP/ACP/CLI/GUI | `exec/tests/exec_tests.rs` | ✅ |
 
 ## 3. Terminals / connectors
@@ -45,16 +45,16 @@ surface (21 shared tools, `yaet-surfaces` CLI); **Test** = automated coverage in
 |---|---|---|---|---|---|
 | Local PTY shell | `yaet-connectors/local.rs` | `pty_*` commands | `local_execute` | `connectors/tests/local.rs` | ✅ |
 | Local exec (timeout, kill on timeout, disk capture) | `yaet-tools/local.rs` | — | `local_execute` | `connectors/tests/local.rs`, `tools/tests` | ✅ |
-| SSH terminal (key/password, host-key verify, trustOnce, jumper/bastion, initPath/initCmd) | `yaet-connectors/ssh.rs` | `ssh_pty_open/pty_*` | `ssh_execute` | `ssh_integration` (10), real profile smoke | ✅ |
+| SSH terminal (key/password, host-key verify, trustOnce, jumper/bastion, initPath/initCmd) | `yaet-connectors/ssh.rs` | `ssh_pty_open/pty_*` | `ssh_execute` | `ssh_integration` (11), real profile smoke | ✅ |
 | SSH exec / sudo (agent tools) | `yaet-tools/remote.rs` | — | `ssh_execute`, `ssh_sudo_execute` | `remote_integration` | ✅ |
-| SSH metrics (CPU/mem/disk) | src-tauri `ssh_metrics` | `session.metrics.ssh` | — | manual | 🟡 |
+| SSH metrics (CPU/mem/disk) | src-tauri `ssh_metrics` | `session.metrics.ssh` | — | `ops/tests/ops_tests.rs`, `ssh_integration::ssh_metrics_reports_cpu_mem_and_disk`, `ssh-metrics.service.spec.ts`, `bottom-toolbar.component.spec.ts` | ✅ parser/CPU delta/mem fallback/disk + polling/race/UI formatting |
 | SFTP (list/stat/read/write/rename/mkdir/chmod/remove/copy/delete) | `yaet-connectors/ssh.rs` `SftpClient` | `file_explorer_*` | `scp_*` tools (9) | `ssh_integration::exec_pty_and_sftp_round_trip` etc. | ✅ |
-| SCP / SFTP file explorer UI (upload/download/zip) | `src-tauri/file_explorer.rs` | `FileSystemApiService` ssh branch | — | unit `stored_zip_contains_readable_entries`, manual | 🟡 manual UI smoke |
+| SCP / SFTP file explorer UI (upload/download/zip) | `src-tauri/file_explorer.rs` | `FileSystemApiService` ssh branch | — | unit `stored_zip_contains_readable_entries`, `file-system-api.service.spec.ts`, file-list/file-ops specs, manual smoke | ✅ Tauri IPC branch automated; real SSH upload/download still manual smoke |
 | Port forwarding: local `-L`, remote `-R` (public-bind approval), dynamic SOCKS5 `-D`, tunnel manager + reconnect supervisor | `ssh.rs forward_local/forward_remote/start_socks5`, `src-tauri/tunnels.rs` | tunnel manager, `tunnel-approval` | — | `ssh_integration` (banner/bytes/remote reachability), tunnels unit | ✅ |
 | Connection pool / reuse / retry | `yaet-connectors/pool.rs` | — | agent tools | `pool_reuses_connections_and_executes` | ✅ |
 | Session recording (asciinema v2) + replay | `yaet-session` | `session_record_*` | `yaet replay` | `session/tests/*.rs` | ✅ |
 | Detached jobs (`exec_detach` / `exec_kill` / `exec_read(pid)`) | `yaet-tools/detached.rs` | — | implemented | `tools/tests/exec_detached_tests.rs` (5) | ✅ process group kill, paged output, limits/pruning |
-| Session attach/list/send/read/close (`session_*`) | `yaet-tools/sessions.rs` | — | implemented (local + SSH + Telnet PTY; `target: "profile"` resolves SSH/Telnet by profile type) | `tools/tests/session_tests.rs` (3), `telnet_profile_tests.rs` (4), `remote_integration::session_tools_attach_ssh_pty`, `telnet_integration` (3) | ✅ buffered output, byte offsets, lastN, idle waits |
+| Session attach/list/send/read/close (`session_*`) | `yaet-tools/sessions.rs` | — | implemented (local + SSH + Telnet PTY; `target: "profile"` resolves SSH/Telnet by profile type) | `tools/tests/session_tests.rs` (5), `telnet_profile_tests.rs` (4), `remote_integration::session_tools_attach_ssh_pty`, `telnet_integration` (3) | ✅ buffered output, byte offsets, lastN, idle waits |
 | Telnet terminal | `yaet-connectors/telnet.rs`, `yaet-tools/context.rs` | `telnet_pty_open`, `session.open/close.terminal.telnet` bridge | `session_attach` (`target: telnet|profile`, profileId/Name) | `connectors/tests/telnet.rs` (5), `telnet_profile_tests.rs` (4), Docker `telnetd` `telnet_integration` (3) | ✅ negotiation/NAWS/TTYPE, login/password+secret, proxy (fail-closed), recording/lifecycle, 64 KiB cap |
 | Serial terminal | `yaet-connectors/serial.rs`, `yaet-tools/context.rs` | `serial_pty_open`, `serial_list_ports`, `session.open/close.terminal.serial` bridge | `session_attach` (`target: serial\|profile`) | `connectors/tests/serial.rs` (3), `serial_profile_tests.rs` (2) | ✅ raw bytes, baud/data/stop/parity/flow, PTY pair + profile session; port list shape matches v1 |
 | WinRM terminal | `yaet-connectors/winrm.rs` (winrm-rs 1.1.2, WSMan/NTLM command exec) + profile resolver | v1 UI copied; no interactive PTY bridge wired | `winrm_execute` tool (PowerShell over WSMan) | tool schema/policy tests pass; compile-only (no Windows WinRM integration harness in v2) | 🟠 command-exec + profile/tool parity landed; interactive terminal PTY bridge not wired (v1 WinRM was Windows-only local-PowerShell Enter-PSSession; WSMan is request/response) |
@@ -99,7 +99,7 @@ surface (21 shared tools, `yaet-surfaces` CLI); **Test** = automated coverage in
 | Auto-update | `tauri-plugin-updater` + `desktop::check_for_updates`（读 `settings.general.updateChannel/autoUpdate`，启动自动检查 + 手动 `check-for-updates`，事件 `updater://update-available`） | 设置页 Check for Updates 按钮（桥接 `check-for-updates`） | `check_for_updates` 命令（已审计） | 未配置签名密钥时返回明确错误；release workflow 注入 pubkey 并签名 `.sig`/`latest.json`；`yaet2-v8.3.0` 四平台产物与 `latest.json` 已发布 | 🟡 代码与发布签名已通过；应用内下载安装更新待实机验证 |
 | Packaging & release (AppImage/deb/NSIS/dmg×arm64, updater signing, CI release) | `.github/workflows/release.yml`（4 平台矩阵：Linux x86_64/arm64 AppImage+deb、Windows x64 NSIS、macOS arm64 app+dmg） | — | `yaet2-v*` tag → GitHub Release + `latest.json` | `yaet2-v8.3.0` 已发布：Linux x86_64/arm64 AppImage+deb、Windows x64 NSIS、macOS arm64 dmg/app.tar.gz，均带 `.sig` + `latest.json`；macOS 公证、Windows WebView2 检测未做 | ✅ 自动构建与发布已完成；系统级签名/检测待补 |
 | v1 → v2 migration wizard | `yaet-core/v1_import.rs` (`preview_v1*` + `import_v1*`) | Settings → Import from v1 (`v1-import` component: preview/confirm/result/reload) via audited `v1_import_preview`/`v1_import_run` | CLI import surface | `core/tests/v1_import*.rs`, front spec | ✅ |
-| Tabs, split-screen, in-terminal search, command palette, themes, profile groups/tags/tree view | — | Angular front ported from v1 | — | front specs (551 pass) | 🟡 ported; not re-verified end-to-end in Tauri |
+| Tabs, split-screen, in-terminal search, command palette, themes, profile groups/tags/tree view | — | Angular front ported from v1 | — | front specs (561 pass) | 🟡 ported; not re-verified end-to-end in Tauri |
 | Custom commands / connections | profile model preserves unknown fields | v1 UI copied | — | — | 🟡 untested |
 
 ## 7. Test / verification summary

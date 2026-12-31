@@ -36,7 +36,7 @@
 - [x] 21 个共享 agent 工具 + policy verbs 对齐
 - [x] 边界守卫测试 `crates/yaet-exec/tests/boundary_tests.rs`
 - [x] Tauri 命令统一经 `audit.rs::run_command` 审计包装
-- [ ] 从 v1 `*.spec.js` 逐条翻译剩余安全回归测试（目前以 Rust 等价测试覆盖主语义）
+- [x] 从 v1 `*.spec.js` 逐条翻译剩余安全回归测试（`grants_tests.rs`、策略 sanitize/default/未加载 fail-safe、跨 surface 绕过矩阵、显式 requestId、审计保留期 0、session 缓冲/上限、ops 边界守卫）
 
 ## M3 — SSH 连接器闭环
 
@@ -47,7 +47,7 @@
 - [x] 端口转发 -L / -R（公网绑定审批）/ -D SOCKS5 + 隧道管理 + 重连
 - [x] 连接池 / 重试、会话录制（asciinema v2）+ 回放
 - [x] Docker sshd 集成测试（`ssh_integration` 10、`remote_integration` 5）
-- [ ] SSH 指标 UI 自动化测试（目前手工 smoke）
+- [x] SSH 指标 UI 自动化测试（`parse_ssh_metrics_output` + 错误路径、真实 sshd `ssh_metrics_reports_cpu_mem_and_disk`、`SshMetricsService` 轮询/竞态、`BottomToolbar` 展示；file-explorer Tauri 分支 spec）
 
 ## M4 — Headless surfaces 与 AI
 

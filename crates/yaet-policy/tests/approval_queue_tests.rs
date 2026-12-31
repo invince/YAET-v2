@@ -229,3 +229,47 @@ async fn timeout_denies_fail_closed() {
     assert!(outcome.reason.unwrap().contains("timed out"));
     assert_eq!(queue.size(), 0);
 }
+
+#[tokio::test]
+async fn persistent_grant_store_is_used_by_the_queue() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join(POLICY_GRANTS_FILE);
+    let now = Arc::new(AtomicI64::new(1_800_000_000_000));
+    let clock_now = now.clone();
+    let clock = Arc::new(move || clock_now.load(Ordering::SeqCst));
+    let store = Arc::new(std::sync::Mutex::new(GrantStore::with_clock(&file, clock.clone())));
+    let queue = Arc::new(
+        ApprovalQueue::new()
+            .with_timeout_ms(0)
+            .with_clock(clock.clone())
+            .with_grant_store(store.clone()),
+    );
+    let mut r = req("ask-tunnel");
+    r.grant_scope = Some("tunnel:t1@1.2.3.4".into());
+    r.grant_ttl_ms = Some(60_000);
+    let pending = {
+        let q = queue.clone();
+        tokio::spawn(async move { q.request(r).await })
+    };
+    wait_pending(&queue, 1).await;
+    let id = queue.pending()[0].request_id.clone();
+    assert!(queue.approve(&id, true));
+    assert!(pending.await.unwrap().approved);
+    assert_eq!(store.lock().unwrap().grants().len(), 1);
+
+    let mut reloaded = GrantStore::with_clock(&file, clock);
+    assert_eq!(reloaded.load().len(), 1);
+    let queue2 = Arc::new(
+        ApprovalQueue::new()
+            .with_timeout_ms(0)
+            .with_grant_store(Arc::new(std::sync::Mutex::new(reloaded))),
+    );
+    let mut r = req("ask-tunnel");
+    r.grant_scope = Some("tunnel:t1@1.2.3.4".into());
+    r.grant_ttl_ms = Some(60_000);
+    let granted = queue2.request(r).await;
+    assert!(granted.approved);
+    assert!(granted.granted);
+    assert_eq!(queue2.size(), 0);
+    assert_eq!(queue2.grants_count(), 0);
+}

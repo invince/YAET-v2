@@ -207,3 +207,108 @@ async fn local_session_reports_exit_code() {
         .await
         .unwrap();
 }
+
+#[tokio::test]
+async fn session_buffer_cap_reports_dropped_offsets_and_total() {
+    if cfg!(windows) {
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let ctx = ToolContext::new(dir.path(), YaetEnv::Production).with_master_key("test-master-key");
+    let registry = yaet_tools::sessions::SessionRegistry::new(50, std::time::Duration::from_secs(60), 32);
+    let payload = "x".repeat(160);
+    let attached = registry
+        .attach(
+            &ctx,
+            &json!({
+                "target": "local",
+                "terminalExec": "/bin/sh",
+                "rows": 24,
+                "cols": 80,
+                "command": format!("printf '{payload}'; sleep 0.2"),
+                "waitSeconds": 2,
+                "idleMs": 100
+            }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(attached["ok"], true, "{attached}");
+    assert_eq!(attached["dropped"], true, "{attached}");
+    assert!(attached["totalBytes"].as_u64().unwrap() > 32, "{attached}");
+    assert!(attached["capturedBytes"].as_u64().unwrap() > 32, "{attached}");
+    assert!(attached["offset"].as_u64().unwrap() > 0, "{attached}");
+    assert!(
+        attached["stdout"].as_str().unwrap().len() <= 32,
+        "buffer cap must bound returned text: {attached}"
+    );
+    assert!(
+        attached["hint"].as_str().unwrap_or("").contains("evicted"),
+        "{attached}"
+    );
+    let id = session_id(&attached);
+    let closed = registry
+        .close(&ctx, &json!({"sessionId": id}))
+        .await
+        .unwrap();
+    assert_eq!(closed["ok"], true, "{closed}");
+}
+
+#[tokio::test]
+async fn session_registry_enforces_tracked_limit_and_reports_liveness() {
+    if cfg!(windows) {
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let ctx = ToolContext::new(dir.path(), YaetEnv::Production).with_master_key("test-master-key");
+    let registry = yaet_tools::sessions::SessionRegistry::new(1, std::time::Duration::from_secs(60), 4096);
+    let first = registry
+        .attach(
+            &ctx,
+            &json!({"target": "local", "terminalExec": "/bin/sh", "waitSeconds": 0}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(first["ok"], true, "{first}");
+    let first_id = session_id(&first);
+
+    let listed = registry.list();
+    assert_eq!(listed["count"], 1, "{listed}");
+    assert_eq!(listed["sessions"][0]["running"], true, "{listed}");
+    assert_eq!(listed["sessions"][0]["closed"], false, "{listed}");
+
+    let blocked = registry
+        .attach(
+            &ctx,
+            &json!({"target": "local", "terminalExec": "/bin/sh", "waitSeconds": 0}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(blocked["ok"], false, "{blocked}");
+    assert_eq!(blocked["code"], "SESSION_LIMIT_REACHED", "{blocked}");
+
+    let closed = registry
+        .close(&ctx, &json!({"sessionId": first_id}))
+        .await
+        .unwrap();
+    assert_eq!(closed["ok"], true, "{closed}");
+    assert_eq!(closed["closed"], true, "{closed}");
+    // close drops the session from the tracked table, freeing the slot.
+    let listed = registry.list();
+    assert_eq!(listed["count"], 0, "{listed}");
+
+    let second = registry
+        .attach(
+            &ctx,
+            &json!({"target": "local", "terminalExec": "/bin/sh", "waitSeconds": 0}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(second["ok"], true, "{second}");
+    let listed = registry.list();
+    assert_eq!(listed["count"], 1, "{listed}");
+    assert_eq!(listed["sessions"][0]["sessionId"], session_id(&second));
+    let _ = registry
+        .close(&ctx, &json!({"sessionId": session_id(&second)}))
+        .await
+        .unwrap();
+}

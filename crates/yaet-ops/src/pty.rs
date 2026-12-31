@@ -518,23 +518,22 @@ pub fn list_serial_ports_entries() -> Vec<SerialPortEntry> {
         .collect()
 }
 
-pub async fn ssh_metrics(state: &PtyState, id: &str) -> Result<Value, String> {
-    let (connection, cpu_prev) = {
-        let sessions = state.sessions.lock().map_err(|_| "pty state poisoned".to_string())?;
-        let entry = sessions.get(id).ok_or_else(|| format!("pty session '{id}' not found"))?;
-        let connection = entry
-            .connection
-            .clone()
-            .ok_or_else(|| "session is not an SSH session".to_string())?;
-        let prev = entry.metrics.lock().ok().and_then(|m| m.last);
-        (connection, prev)
-    };
-    let command = "awk '/^cpu /{print}' /proc/stat; awk '/^MemTotal:|^MemAvailable:|^MemFree:|^Buffers:|^Cached:/{print}' /proc/meminfo; df -P / 2>/dev/null | tail -n 1";
-    let output = connection
-        .exec_with(command, Duration::from_secs(5), 64 * 1024)
-        .await
-        .map_err(|e| format!("{}: {}", e.code, e.message))?;
-    let stdout = String::from_utf8_lossy(&output.stdout.data);
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+pub struct SshMetrics {
+    pub cpu: Option<f64>,
+    pub mem: Option<f64>,
+    pub disk: Option<f64>,
+}
+
+const SSH_METRICS_COMMAND: &str = "awk '/^cpu /{print}' /proc/stat; awk '/^MemTotal:|^MemAvailable:|^MemFree:|^Buffers:|^Cached:/{print}' /proc/meminfo; df -P / 2>/dev/null | tail -n 1";
+
+/// Parse the `/proc/stat` + `/proc/meminfo` + `df -P /` text collected over
+/// an SSH exec channel. Pure so the CPU delta, memory fallback and disk math
+/// are testable without a remote host.
+pub fn parse_ssh_metrics_output(
+    stdout: &str,
+    prev_cpu: Option<(u64, u64)>,
+) -> (SshMetrics, Option<(u64, u64)>) {
     let mut cpu: Option<f64> = None;
     let mut mem: Option<f64> = None;
     let mut disk: Option<f64> = None;
@@ -582,7 +581,10 @@ pub async fn ssh_metrics(state: &PtyState, id: &str) -> Result<Value, String> {
         } else {
             mem_free + mem_buffers + mem_cached
         };
-        mem = Some((((mem_total.saturating_sub(avail)) as f64 / mem_total as f64) * 100.0).clamp(0.0, 100.0));
+        mem = Some(
+            (((mem_total.saturating_sub(avail)) as f64 / mem_total as f64) * 100.0)
+                .clamp(0.0, 100.0),
+        );
     }
     for line in stdout.lines() {
         let parts: Vec<&str> = line.split_whitespace().collect();
@@ -596,20 +598,82 @@ pub async fn ssh_metrics(state: &PtyState, id: &str) -> Result<Value, String> {
         }
     }
     if let Some((idle, total)) = cpu_raw {
-        if let Some((prev_idle, prev_total)) = cpu_prev {
+        if let Some((prev_idle, prev_total)) = prev_cpu {
             let d_total = total.saturating_sub(prev_total);
             let d_idle = idle.saturating_sub(prev_idle);
             if d_total > 0 {
                 cpu = Some(((1.0 - d_idle as f64 / d_total as f64) * 100.0).clamp(0.0, 100.0));
             }
         }
+    }
+    (SshMetrics { cpu, mem, disk }, cpu_raw)
+}
+
+/// Execute the metrics probe over an existing SSH connection and return the
+/// sample plus the raw CPU counters to feed into the next poll.
+pub async fn collect_ssh_metrics(
+    connection: &SshConnection,
+    prev_cpu: Option<(u64, u64)>,
+) -> Result<(SshMetrics, Option<(u64, u64)>), String> {
+    let output = connection
+        .exec_with(SSH_METRICS_COMMAND, Duration::from_secs(5), 64 * 1024)
+        .await
+        .map_err(|e| format!("{}: {}", e.code, e.message))?;
+    let stdout = String::from_utf8_lossy(&output.stdout.data);
+    Ok(parse_ssh_metrics_output(&stdout, prev_cpu))
+}
+
+pub async fn ssh_metrics(state: &PtyState, id: &str) -> Result<Value, String> {
+    let (connection, cpu_prev) = {
+        let sessions = state.sessions.lock().map_err(|_| "pty state poisoned".to_string())?;
+        let entry = sessions.get(id).ok_or_else(|| format!("pty session '{id}' not found"))?;
+        let connection = entry
+            .connection
+            .clone()
+            .ok_or_else(|| "session is not an SSH session".to_string())?;
+        let prev = entry.metrics.lock().ok().and_then(|m| m.last);
+        (connection, prev)
+    };
+    let (metrics, cpu_raw) = collect_ssh_metrics(&connection, cpu_prev).await?;
+    if let Some(raw) = cpu_raw {
         if let Ok(sessions) = state.sessions.lock() {
             if let Some(entry) = sessions.get(id) {
                 if let Ok(mut m) = entry.metrics.lock() {
-                    m.last = Some((idle, total));
+                    m.last = Some(raw);
                 }
             }
         }
     }
-    Ok(json!({ "ok": true, "metrics": { "cpu": cpu, "mem": mem, "disk": disk } }))
+    Ok(json!({ "ok": true, "metrics": metrics }))
+}
+
+#[cfg(test)]
+mod metrics_error_tests {
+    use super::*;
+    use yaet_session::SessionRecorderRegistry;
+
+    #[tokio::test]
+    async fn ssh_metrics_rejects_missing_and_non_ssh_sessions() {
+        let state = PtyState::default();
+        let err = ssh_metrics(&state, "missing").await.unwrap_err();
+        assert!(err.contains("not found"), "{err}");
+
+        let dir = tempfile::tempdir().unwrap();
+        let recorder = Arc::new(SessionRecorderRegistry::new(dir.path()));
+        if let Err(e) = open_local(
+            &state,
+            &recorder,
+            "local-1".into(),
+            80,
+            24,
+            Some("/bin/sh".into()),
+            None,
+            Arc::new(|_| {}),
+        ) {
+            panic!("open_local failed: {}: {}", e.code, e.message);
+        }
+        let err = ssh_metrics(&state, "local-1").await.unwrap_err();
+        assert_eq!(err, "session is not an SSH session");
+        let _ = close(&state, &recorder, "local-1");
+    }
 }
