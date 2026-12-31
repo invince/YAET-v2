@@ -88,4 +88,4 @@ jobs:
       - run: npm install
       - run: npm ci --prefix front
       - run: npm --prefix front run build
-      - run: npx tauri build --debug --bundles deb
+      - run: npx tauri build --debug --bundles deb --config '{"bundle":{"createUpdaterArtifacts":false}}'

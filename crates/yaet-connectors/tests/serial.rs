@@ -24,9 +24,9 @@ fn open_pty_pair() -> (File, String) {
     };
     assert_eq!(rc, 0, "openpty failed: {}", std::io::Error::last_os_error());
     let mut buf = [0u8; 256];
-    let rc = unsafe { libc::ptsname_r(master, buf.as_mut_ptr(), buf.len()) };
+    let rc = unsafe { libc::ptsname_r(master, buf.as_mut_ptr() as *mut libc::c_char, buf.len()) };
     assert_eq!(rc, 0, "ptsname_r failed");
-    let path = unsafe { CStr::from_ptr(buf.as_ptr()) }
+    let path = unsafe { CStr::from_ptr(buf.as_ptr() as *const libc::c_char) }
         .to_string_lossy()
         .into_owned();
     unsafe { libc::close(slave) };
