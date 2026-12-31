@@ -4,6 +4,23 @@
 
 Tauri 2 + Rust 重写版 YAET —— **Yet Another Endpoint Toolkit**（v1 保留原名 **Yet Another Electron Terminal**）。发布包不包含 Electron，也不依赖 Node 运行时。
 
+## 状态
+
+**Beta**
+
+- 架构迁移：完成
+- v1 功能迁移：基本完成
+- MCP/ACP/CLI：可用
+- 外置插件运行时：可用（capability-gated + process isolation + sandboxed frontend）
+- 性能基线：已建立（见 [Perf Baseline](https://github.com/invince/YAET-v2/wiki/Perf-Baseline.zh-CN)）
+
+已知限制：
+- VNC/RDP 采用 D6 退路（Rust 代理 + WebView 解码/渲染）
+- WinRM 交互终端桥未接通（命令执行已可用）
+- AI chat 当前暴露 21 个共享工具（小于 v1 chat 工具面）
+- 插件 sidecar 仍以同一 OS 用户运行且网络访问不限制（不是完整 OS sandbox）
+- 跨平台 e2e/性能验证仍在补齐
+
 - 里程碑进度与缺口：[`docs/milestones.md`](docs/milestones.md)
 - 架构说明：[GitHub Wiki](https://github.com/invince/YAET-v2/wiki/Architecture.zh-CN)
 - 重写计划 / 迁移说明：[`docs/tauri-v2-rewrite-plan.md`](docs/tauri-v2-rewrite-plan.md)

@@ -4,6 +4,23 @@ English | [Chinese](./README.cn.md)
 
 Tauri 2 + Rust rewrite of YAET — **Yet Another Endpoint Toolkit** (v1 keeps its original **Yet Another Electron Terminal** name). No Electron, no Node runtime in the shipped app.
 
+## Status
+
+**Beta**
+
+- Architecture migration: complete
+- v1 feature migration: substantially complete
+- MCP/ACP/CLI: available
+- External plugin runtime: available (capability-gated + process isolation + sandboxed frontend)
+- Performance baseline: established (see [Perf Baseline](https://github.com/invince/YAET-v2/wiki/Perf-Baseline))
+
+Known limitations:
+- VNC/RDP use D6 fallback (Rust proxy + WebView decode/render)
+- WinRM interactive terminal bridge not wired (command exec available)
+- AI chat currently exposes 21 shared tools (smaller than v1 chat surface)
+- Plugin sidecar runs as same OS user and network access is not restricted (not a full OS sandbox)
+- Cross-platform e2e/perf verification still being expanded
+
 - Milestone progress & gaps: [`docs/milestones.md`](docs/milestones.md)
 - Architecture: [GitHub Wiki](https://github.com/invince/YAET-v2/wiki/Architecture)
 - Rewrite plan / migration notes: [`docs/tauri-v2-rewrite-plan.md`](docs/tauri-v2-rewrite-plan.md)
