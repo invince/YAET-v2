@@ -5,10 +5,10 @@
 Tauri 2 + Rust 重写版 YAET —— **Yet Another Endpoint Toolkit**（v1 保留原名 **Yet Another Electron Terminal**）。发布包不包含 Electron，也不依赖 Node 运行时。
 
 - 里程碑进度与缺口：[`docs/milestones.md`](docs/milestones.md)
-- 架构说明：[`docs/architecture.md`](docs/architecture.md)
+- 架构说明：[GitHub Wiki](https://github.com/invince/YAET-v2/wiki/Architecture.zh-CN)
 - 重写计划 / 迁移说明：[`docs/tauri-v2-rewrite-plan.md`](docs/tauri-v2-rewrite-plan.md)
-- 插件 SDK：[`docs/plugin-sdk.md`](docs/plugin-sdk.md)
-- 快捷键：[`docs/keyboard-shortcuts.md`](docs/keyboard-shortcuts.md)
+- 插件 SDK：[GitHub Wiki](https://github.com/invince/YAET-v2/wiki/Plugin-SDK.zh-CN)
+- 快捷键：[GitHub Wiki](https://github.com/invince/YAET-v2/wiki/Keyboard-Shortcuts.zh-CN)
 
 ## 简介
 

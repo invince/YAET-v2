@@ -106,8 +106,8 @@
 - [ ] 真机手测（中文 IME / 剪贴板 / 拖拽 / 托盘 / 文件对话框）在 macOS、Windows 上执行
 - [x] 插件运行时（sidecar JSON-RPC + `yaet-plugin://` iframe 前端）与 v2 插件 SDK（`crates/yaet-plugin`：manifest hash/完整性、channel 双门禁 + crown jewels、sidecar stdio JSON-RPC、capability 过滤、lazy 启动/空闲回收、`plugins.*` Tauri 命令与前端桥接；10 个 bundled 插件元数据进入 merged manifest）
 - [x] 10 个 v1 bundled 插件迁入 v2 架构（前端代码与 Rust 连接器/ops 已落地；插件元数据由 `yaet-plugin` 提供，manifest 哈希与 enabled 通道经 `plugins.list` / `plugins.getMergedManifest` 暴露）
-- [x] 外部插件示例与文档：`ext-plugins-example/webdav-file-explorer`（Python sidecar + 沙箱前端）、`docs/plugin-sdk.md`、Docker WebDAV 集成测试（`webdav_integration`）
-- [x] 性能复测（release 构建，同机 v1 vs v2：冷启动 427→164 ms、空载 RSS 789→463 MB、进程 6→3、会话增量 430→286 MB、包体 212→56.5 MB；见 `docs/perf-baseline.md`）
+- [x] 外部插件示例与文档：`ext-plugins-example/webdav-file-explorer`（Python sidecar + 沙箱前端）、`https://github.com/invince/YAET-v2/wiki/Plugin-SDK`、Docker WebDAV 集成测试（`webdav_integration`）
+- [x] 性能复测（release 构建，同机 v1 vs v2：冷启动 427→164 ms、空载 RSS 789→463 MB、进程 6→3、会话增量 430→286 MB、包体 212→56.5 MB；见 `https://github.com/invince/YAET-v2/wiki/Perf-Baseline`）
 - [x] 性能基准脚本进入 CI（`scripts/bench/{apps,sessions,terminal-v1,check}.cjs` + wdio bench spec，`.github/workflows/ci.yml` 的 `perf-gate`；预算超限失败）
 - [ ] 真实桌面（GPU 合成）性能复测；Windows/macOS 冷启动与包体
 - [x] 安全回归测试补齐（第一/二批）：插件 frame/前端仅对已启用外部插件签发与服务（`plugins_frame_session`/`serve_frontend` 启用态校验）；`boundary_tests` 新增 3 条守卫（frame token+启用态、`plugins.rpc` 先 channel gate 后启动 sidecar、cloud sync 永不同步 `policy.json`/`policy.grants.json`）；`yaet-plugin` 新增 4 条回归（`read_verified_frontend` 拒绝 bad-id/unknown、frame session token 绑定插件且有界、禁用插件不可达/不加载、enable 后 manifest 篡改会在 discover 时被跳过且 RPC 不可达）；GUI 审批桥 mock-shell e2e：tunnel public-bind 审批弹窗 deny/allow-once 均经 `policy.approval-pending` → UI → `tunnels_resolve_approval` 断言（`front/e2e/mock/ui.spec.ts`）；既有 policy/exec/audit/plugin/channel/manifest 覆盖保持通过

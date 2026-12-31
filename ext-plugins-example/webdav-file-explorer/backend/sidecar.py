@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """YAET v2 external plugin sidecar: WebDAV file explorer example.
 
-Protocol: line-delimited JSON on stdin/stdout (see docs/plugin-sdk.md).
+Protocol: line-delimited JSON on stdin/stdout (see https://github.com/invince/YAET-v2/wiki/Plugin-SDK).
 
   host -> sidecar: init, call
   sidecar -> host: ready, call.result, log, cap, event

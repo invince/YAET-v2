@@ -5,10 +5,10 @@ English | [Chinese](./README.cn.md)
 Tauri 2 + Rust rewrite of YAET — **Yet Another Endpoint Toolkit** (v1 keeps its original **Yet Another Electron Terminal** name). No Electron, no Node runtime in the shipped app.
 
 - Milestone progress & gaps: [`docs/milestones.md`](docs/milestones.md)
-- Architecture: [`docs/architecture.md`](docs/architecture.md)
+- Architecture: [GitHub Wiki](https://github.com/invince/YAET-v2/wiki/Architecture)
 - Rewrite plan / migration notes: [`docs/tauri-v2-rewrite-plan.md`](docs/tauri-v2-rewrite-plan.md)
-- Plugin SDK: [`docs/plugin-sdk.md`](docs/plugin-sdk.md)
-- Keyboard shortcuts: [`docs/keyboard-shortcuts.md`](docs/keyboard-shortcuts.md)
+- Plugin SDK: [GitHub Wiki](https://github.com/invince/YAET-v2/wiki/Plugin-SDK)
+- Keyboard shortcuts: [GitHub Wiki](https://github.com/invince/YAET-v2/wiki/Keyboard-Shortcuts)
 
 ## Description
 

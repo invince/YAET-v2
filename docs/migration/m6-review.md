@@ -1,7 +1,7 @@
 # M6 / 架构偏差 review（YAET2）
 
-> 日期：2026-12-30，对照 `5d99fc8`。本文是当时的历史快照；进度清单中的各项均已完成，后续状态见 `docs/milestones.md` / `docs/architecture.md`。
-> 关联文档：`docs/architecture.md`、`https://github.com/invince/YAET-v2/wiki/Parity-Matrix`、`docs/tauri-v2-rewrite-plan.md`。
+> 日期：2026-12-30，对照 `5d99fc8`。本文是当时的历史快照；进度清单中的各项均已完成，后续状态见 `docs/milestones.md` / `https://github.com/invince/YAET-v2/wiki/Architecture`。
+> 关联文档：`https://github.com/invince/YAET-v2/wiki/Architecture`、`https://github.com/invince/YAET-v2/wiki/Parity-Matrix`、`docs/tauri-v2-rewrite-plan.md`。
 
 ## A. 缺的部分
 

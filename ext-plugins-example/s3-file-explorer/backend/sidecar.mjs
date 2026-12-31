@@ -2,7 +2,7 @@
 /**
  * YAET v2 external plugin sidecar: S3 / S3-compatible file explorer.
  *
- * Protocol: line-delimited JSON on stdin/stdout (see docs/plugin-sdk.md).
+ * Protocol: line-delimited JSON on stdin/stdout (see https://github.com/invince/YAET-v2/wiki/Plugin-SDK).
  * No external npm dependencies (uses Node built-ins + SigV4 signing).
  */
 import crypto from 'node:crypto';

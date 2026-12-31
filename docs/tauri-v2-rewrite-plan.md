@@ -24,7 +24,7 @@ v2 选择**完全重做**：Rust 后端 + Tauri 2 壳，不再依赖 Node/Electr
 
 ### 1.2 成功指标（M8 实测，Linux/aarch64 Xvfb 软件渲染）
 
-同机 v1 vs v2（release）实测，完整数据与可重复脚本见 `docs/perf-baseline.md` /
+同机 v1 vs v2（release）实测，完整数据与可重复脚本见 `https://github.com/invince/YAET-v2/wiki/Perf-Baseline` /
 `docs/perf-baseline.json`：
 
 | 指标 | v1 | v2 | 预算门禁 |
@@ -35,7 +35,7 @@ v2 选择**完全重做**：Rust 后端 + Tauri 2 壳，不再依赖 Node/Electr
 | 5 SSH + 1 SFTP + 1 VNC 内存增量 | +429.7 MB | +285.6 MB | +20% 或 +80 MB |
 | 安装载体体积 | Electron 203.2 MB + renderer 8.8 MB | 单二进制 56.5 MB | +25% 或 +8 MB |
 
-测量口径与命令见 `docs/perf-baseline.md` §2；门禁 `scripts/bench/check.cjs`
+测量口径与命令见 `https://github.com/invince/YAET-v2/wiki/Perf-Baseline` §2；门禁 `scripts/bench/check.cjs`
 （CI `perf-gate` job）。**待办**：真实桌面（GPU 合成）复测、Windows/macOS 冷启动与包体、
 三平台功能清单覆盖率。
 

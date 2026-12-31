@@ -3,7 +3,7 @@
  * YAET v2 external plugin sidecar: SPICE remote desktop.
  *
  * Provides a local WebSocket -> TCP (or TLS) proxy for the SPICE frontend.
- * Protocol: line-delimited JSON on stdin/stdout (docs/plugin-sdk.md).
+ * Protocol: line-delimited JSON on stdin/stdout (https://github.com/invince/YAET-v2/wiki/Plugin-SDK).
  */
 import crypto from 'node:crypto';
 import net from 'node:net';

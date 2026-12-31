@@ -38,7 +38,7 @@ Environment:
 - `TAURI_DRIVER` / `WEBKIT_WEBDRIVER` / `MSEDGEDRIVER` — driver overrides.
 - `YAET_E2E_SSH_CONTAINER=1` — enables `ssh.e2e.ts`.
 - `YAET_E2E_BENCH=1` — enables the bench specs (`terminal-latency-bench`,
-  `session-memory-bench`); see `docs/perf-baseline.md` §2.
+  `session-memory-bench`); see `https://github.com/invince/YAET-v2/wiki/Perf-Baseline` §2.
 
 The config seeds a fresh `$YAET_HOME` temp dir + the e2e file keyring per run
 and cleans them up afterwards (never touches the user's `~/.yaet-v2`).
