@@ -1,0 +1,209 @@
+name: Nightly Beta
+
+# Nightly beta from develop (like v1): build/test every night, publish only
+# when develop has new commits since the last published beta marker tag.
+
+on:
+  schedule:
+    - cron: '0 20 * * *'
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Branch or ref to build
+        required: false
+        default: develop
+      version:
+        description: Explicit version (e.g. 8.4.0-beta.1). Empty = auto.
+        required: false
+        default: ''
+      skip_test:
+        description: Skip e2e / integration tests
+        required: false
+        default: false
+        type: boolean
+
+concurrency:
+  group: nightly-beta
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  e2e:
+    if: ${{ !inputs.skip_test }}
+    uses: ./.github/workflows/e2e.yml
+    permissions:
+      contents: read
+
+  integration:
+    if: ${{ !inputs.skip_test }}
+    uses: ./.github/workflows/integration.yml
+    permissions:
+      contents: read
+
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      publish: ${{ steps.changes.outputs.publish }}
+      version: ${{ steps.version.outputs.version }}
+      tag: ${{ steps.version.outputs.tag }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || 'develop' }}
+          fetch-depth: 0
+
+      - name: Check for new commits since the last beta
+        id: changes
+        shell: bash
+        run: |
+          set -euo pipefail
+          REF="${{ inputs.ref || 'develop' }}"
+          if [ "$REF" != "develop" ]; then
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+            echo "Non-develop ref ($REF): always publish."
+            exit 0
+          fi
+          HEAD_SHA="$(git rev-parse HEAD)"
+          LAST_SHA="$(git ls-remote --tags origin refs/tags/nightly-beta-latest | awk '{print $1}')"
+          if [ -n "$LAST_SHA" ] && [ "$LAST_SHA" = "$HEAD_SHA" ]; then
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+            echo "No new commits since the last beta ($LAST_SHA) - building without publishing."
+          else
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+            echo "New commits since ${LAST_SHA:-no marker} - will publish a beta."
+          fi
+
+      - name: Compute beta version
+        id: version
+        shell: bash
+        run: |
+          set -euo pipefail
+          BASE="$(node -p "require('./package.json').version.replace(/-.*$/, '')")"
+          VERSION="${{ inputs.version }}"
+          if [ -z "$VERSION" ]; then
+            VERSION="${BASE}-beta.${{ github.run_number }}"
+          fi
+          TAG="yaet2-v${VERSION}"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "Beta version: $VERSION ($TAG)"
+
+  release:
+    needs: [e2e, integration, prepare]
+    if: ${{ always() && needs.prepare.result == 'success' && (inputs.skip_test || (needs.e2e.result == 'success' && needs.integration.result == 'success')) }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-22.04
+            target: x86_64-unknown-linux-gnu
+            bundles: appimage,deb
+          - os: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+            bundles: appimage,deb
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            bundles: nsis
+          - os: macos-latest
+            target: aarch64-apple-darwin
+            bundles: app,dmg
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || 'develop' }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            front/package-lock.json
+            package-lock.json
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+      - name: Install Linux system dependencies
+        if: startsWith(matrix.os, 'ubuntu')
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libsoup-3.0-dev \
+            librsvg2-dev build-essential libssl-dev file libxdo-dev libayatana-appindicator3-dev
+      - name: Install frontend dependencies
+        run: |
+          npm ci
+          npm ci --prefix front
+      - name: Apply beta version
+        shell: bash
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          node -e "
+            const fs=require('fs');
+            const v=process.env.VERSION;
+            for (const p of ['package.json','front/package.json','src-tauri/tauri.conf.json']) {
+              const j=JSON.parse(fs.readFileSync(p,'utf8'));
+              j.version=v; fs.writeFileSync(p, JSON.stringify(j,null,2)+'\n');
+            }
+            const cargo='src-tauri/Cargo.toml';
+            let t=fs.readFileSync(cargo,'utf8');
+            t=t.replace(/^version = \"[^\"]+\"/m, 'version = \"'+v+'\"');
+            fs.writeFileSync(cargo,t);
+            console.log('version set to', v);
+          "
+      - name: Inject updater public key
+        shell: bash
+        env:
+          TAURI_SIGNING_PUBKEY: ${{ secrets.TAURI_SIGNING_PUBKEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "${TAURI_SIGNING_PUBKEY:-}" ]; then
+            echo "TAURI_SIGNING_PUBKEY secret is empty; updater signatures cannot be verified." >&2
+            exit 1
+          fi
+          node -e "
+            const fs = require('fs');
+            const p = 'src-tauri/tauri.conf.json';
+            const c = JSON.parse(fs.readFileSync(p, 'utf8'));
+            c.plugins.updater.pubkey = process.env.TAURI_SIGNING_PUBKEY;
+            fs.writeFileSync(p, JSON.stringify(c, null, 2) + '\n');
+          "
+      - name: Build and publish
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          tagName: ${{ needs.prepare.outputs.tag }}
+          releaseName: 'YAET2 ${{ needs.prepare.outputs.tag }}'
+          releaseBody: 'Nightly beta ${{ needs.prepare.outputs.tag }}'
+          releaseDraft: false
+          prerelease: true
+          includeUpdaterJson: true
+          updaterJsonPreferNsis: true
+          args: --target ${{ matrix.target }} --bundles ${{ matrix.bundles }}
+
+  mark-published:
+    needs: [release, prepare]
+    if: ${{ needs.prepare.outputs.publish == 'true' && needs.release.result == 'success' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || 'develop' }}
+          fetch-depth: 0
+      - name: Move nightly-beta-latest marker
+        shell: bash
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git tag -f nightly-beta-latest
+          git push -f origin nightly-beta-latest

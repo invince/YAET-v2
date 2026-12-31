@@ -30,7 +30,18 @@ permissions:
   contents: write
 
 jobs:
+  e2e:
+    uses: ./.github/workflows/e2e.yml
+    permissions:
+      contents: read
+
+  integration:
+    uses: ./.github/workflows/integration.yml
+    permissions:
+      contents: read
+
   release:
+    needs: [e2e, integration]
     strategy:
       fail-fast: false
       matrix:

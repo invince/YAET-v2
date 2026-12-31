@@ -1,8 +1,12 @@
-name: Integration (manual)
+name: Integration
 
-# Container-backed connector tests (integration/). Manual + release gate; not
-# part of fast PR CI.
+# Container-backed connector tests (integration/). Runs regularly and can be
+# reused by release/nightly workflows.
 on:
+  push:
+    branches: [main, develop]
+  schedule:
+    - cron: '30 20 * * *'
   workflow_dispatch:
   workflow_call:
 
