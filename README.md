@@ -11,6 +11,7 @@ Status: **M4 complete + P0/P1 agent-tool stubs closed** — M0 shell, M1 core/ci
 - M0 notes: [`docs/m0-spike.md`](docs/m0-spike.md)
 - M1 notes: [`docs/m1-verification.md`](docs/m1-verification.md)
 - M3 SSH parity: [`docs/m3-ssh-parity.md`](docs/m3-ssh-parity.md)
+- Keyboard shortcuts: [`docs/keyboard-shortcuts.md`](docs/keyboard-shortcuts.md)
 
 ## Layout
 
