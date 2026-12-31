@@ -92,7 +92,7 @@ surface (21 shared tools, `yaet-surfaces` CLI); **Test** = automated coverage in
 
 | v1 capability | Runtime | UI | MCP/CLI | Test | Status |
 |---|---|---|---|---|---|
-| Cloud sync via git repo | `yaet-ops/cloud.rs` (git CLI, askpass, plan/upload/download, force-local/remote, backups) | cloud menu (upload/download + E2 decision dialog) via bridge | `yaet cloud status|plan|download|setup` | `yaet-ops` cloud tests (bare repo roundtrip), CLI smoke | ✅ |
+| Cloud sync via git repo | `yaet-ops/cloud.rs` (git CLI, askpass, `proxyId`→`http.proxy`, plan/upload/download, force-local/remote, backups) | cloud menu (upload/download + E2 decision dialog) via bridge | `yaet cloud status|plan|download|setup` | `yaet-ops` cloud tests (bare repo roundtrip, proxy resolution), v1↔v2 shared-repo manual verification | ✅ |
 | Config backup archive export/import | `yaet-ops/backup.rs` (zip of encrypted stores, traversal guard, restore backup dir) | cloud menu backup/restore via native picker | `setting.backup`/`setting.backup.restore` channels | `yaet-ops` backup tests (roundtrip, traversal skip) | ✅ |
 | Plugin system (manifest hash, iframe RPC, host isolation, lazy/idle reap, 10 bundled plugins) | — | plugin UI code copied, no backend | — | — | ⛔ (no Rust plugin runtime; M8) |
 | Tray / app menu / global shortcuts / notifications | `src-tauri/desktop.rs`（托盘 + 关闭到托盘、可选 `general.globalShortcut` 全局快捷键、`terminal.notify` OS 通知 + 按设置的 webhook；应用菜单与 DevTools 仅 dev 构建启用）、插件 `notification/global-shortcut/dialog/process` | 托盘 Show/Hide/Quit；dev 菜单 Quit/Reload/DevTools/Check updates（prod 无菜单） | `desktop.*` 命令 + `terminal.notify`（已审计） | smoke e2e（启动）、单测 webhook/设置解析 | ✅ |

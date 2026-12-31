@@ -120,6 +120,13 @@ fn mask_secret(message: &str, password: &str) -> String {
     message.replace(password, "****")
 }
 
+fn mask_proxy(message: &str, proxy_url: Option<&str>) -> String {
+    match proxy_url {
+        Some(url) if !url.is_empty() => message.replace(url, &mask_url(url)),
+        _ => message.to_string(),
+    }
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub struct PlanFile {
     pub name: String,
@@ -154,6 +161,9 @@ pub struct CloudConfig {
     pub login: String,
     pub password: String,
     pub proxy_id: Option<String>,
+    /// Resolved HTTP proxy URL for git (`-c http.proxy=...`), including
+    /// credentials from a proxy secret when present.
+    pub proxy_url: Option<String>,
 }
 
 impl CloudConfig {
@@ -188,7 +198,13 @@ impl CloudConfig {
             login: get("login"),
             password: get("password"),
             proxy_id,
+            proxy_url: None,
         }
+    }
+
+    pub fn with_proxy_url(mut self, proxy_url: String) -> Self {
+        self.proxy_url = Some(proxy_url);
+        self
     }
 
     pub fn with_credentials(mut self, login: String, password: String) -> Self {
@@ -288,15 +304,26 @@ fn clone_remote(config: &CloudConfig, config_dir: &Path) -> Result<Clone, String
     if config.url.starts_with('-') {
         return Err("invalid cloud URL".into());
     }
+    if let Some(proxy_url) = config.proxy_url.as_deref().filter(|p| !p.is_empty()) {
+        args.push("-c".into());
+        args.push(format!("http.proxy={proxy_url}"));
+    }
     args.push(config.url.clone());
     args.push(dir.to_string_lossy().into_owned());
     let arg_refs: Vec<&str> = args.iter().map(String::as_str).collect();
-    git(&arg_refs, None, Some(&env)).map_err(|e| mask_secret(&e, &config.password))?;
+    git(&arg_refs, None, Some(&env)).map_err(|e| {
+        mask_proxy(&mask_secret(&e, &config.password), config.proxy_url.as_deref())
+    })?;
     // Stable identity for commits.
     git(&["config", "user.name", "YAET"], Some(&dir), Some(&env))
         .map_err(|e| mask_secret(&e, &config.password))?;
     git(&["config", "user.email", "yaet@localhost"], Some(&dir), Some(&env))
         .map_err(|e| mask_secret(&e, &config.password))?;
+    // Persist the proxy for push/pull operations on this clone, matching v1.
+    if let Some(proxy_url) = config.proxy_url.as_deref().filter(|p| !p.is_empty()) {
+        git(&["config", "http.proxy", proxy_url], Some(&dir), Some(&env))
+            .map_err(|e| mask_secret(&e, &config.password))?;
+    }
     Ok(Clone { dir, env })
 }
 
@@ -357,7 +384,9 @@ pub fn upload(config: &CloudConfig, config_dir: &Path, strategy: Option<&str>) -
     let clone = match clone_remote(config, config_dir) {
         Ok(c) => c,
         Err(e) => {
-            response.ko.push(mask_secret(&e, &config.password));
+            response
+                .ko
+                .push(mask_proxy(&mask_secret(&e, &config.password), config.proxy_url.as_deref()));
             return response;
         }
     };
@@ -428,7 +457,9 @@ pub fn upload(config: &CloudConfig, config_dir: &Path, strategy: Option<&str>) -
             }
         }
         Err(e) => {
-            response.ko.push(mask_secret(&e, &config.password));
+            response
+                .ko
+                .push(mask_proxy(&mask_secret(&e, &config.password), config.proxy_url.as_deref()));
         }
     }
     response
@@ -444,7 +475,9 @@ pub fn download(config: &CloudConfig, config_dir: &Path, strategy: Option<&str>)
     let clone = match clone_remote(config, config_dir) {
         Ok(c) => c,
         Err(e) => {
-            response.ko.push(mask_secret(&e, &config.password));
+            response
+                .ko
+                .push(mask_proxy(&mask_secret(&e, &config.password), config.proxy_url.as_deref()));
             return response;
         }
     };
@@ -549,6 +582,85 @@ pub fn credential_from_secret(
     ))
 }
 
+/// Resolve a `cloud.json` `proxyId` into an `http://` URL for git, mirroring
+/// v1 `ProxyService.getProxyUrl`: credentials come from the referenced secret
+/// (percent-encoded), and either credential or secret lookup failure falls back
+/// to an unauthenticated `http://host:port`.
+pub fn resolve_proxy_url(config_dir: &Path, key: &str, proxy_id: &str) -> Option<String> {
+    let proxy_id = proxy_id.trim();
+    if proxy_id.is_empty() {
+        return None;
+    }
+    let raw_proxies = fs::read_to_string(config_dir.join(PROXIES_JSON)).ok()?;
+    let plain_proxies = yaet_cipher::decrypt_string(raw_proxies.trim(), key).ok()?;
+    let proxies: Value = serde_json::from_str(&plain_proxies).ok()?;
+    let proxy = proxies
+        .get("proxies")?
+        .as_array()?
+        .iter()
+        .find(|p| p.get("id").and_then(Value::as_str) == Some(proxy_id))?;
+    let host = proxy.get("host").and_then(Value::as_str).unwrap_or("").trim();
+    if host.is_empty() {
+        return None;
+    }
+    let port = proxy
+        .get("port")
+        .and_then(Value::as_u64)
+        .filter(|p| *p > 0)
+        .unwrap_or(8080);
+    let mut auth: Option<(String, String)> = None;
+    if let Some(secret_id) = proxy
+        .get("secretId")
+        .and_then(Value::as_str)
+        .filter(|s| !s.is_empty())
+    {
+        if let Ok(raw_secrets) = fs::read_to_string(config_dir.join(SECRETS_JSON)) {
+            if let Ok(plain_secrets) = yaet_cipher::decrypt_string(raw_secrets.trim(), key) {
+                if let Ok(secrets) = serde_json::from_str::<Value>(&plain_secrets) {
+                    if let Some(secret) = secrets
+                        .get("secrets")
+                        .and_then(Value::as_array)
+                        .and_then(|list| {
+                            list.iter()
+                                .find(|s| s.get("id").and_then(Value::as_str) == Some(secret_id))
+                        })
+                    {
+                        let login = secret.get("login").and_then(Value::as_str).unwrap_or("");
+                        let password =
+                            secret.get("password").and_then(Value::as_str).unwrap_or("");
+                        if !login.is_empty() && !password.is_empty() {
+                            auth = Some((login.to_string(), password.to_string()));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    Some(match auth {
+        Some((login, password)) => format!(
+            "http://{}:{}@{}:{}",
+            encode_uri_component(&login),
+            encode_uri_component(&password),
+            host,
+            port
+        ),
+        None => format!("http://{}:{}", host, port),
+    })
+}
+
+fn encode_uri_component(value: &str) -> String {
+    let mut out = String::with_capacity(value.len());
+    for byte in value.as_bytes() {
+        let ch = *byte as char;
+        if ch.is_ascii_alphanumeric() || matches!(ch, '-' | '_' | '.' | '!' | '~' | '*' | '\'' | '(' | ')') {
+            out.push(ch);
+        } else {
+            out.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    out
+}
+
 pub fn json_files_for_items(config_dir: &Path, items: &[String]) -> BTreeMap<String, PathBuf> {
     files_for_items(config_dir, items)
         .into_iter()
@@ -646,6 +758,7 @@ mod tests {
             login: "u".into(),
             password: "p".into(),
             proxy_id: None,
+            proxy_url: None,
         };
         let up = upload(&config, &config_dir, None);
         assert!(up.succeed, "{up:?}");
@@ -693,9 +806,61 @@ mod tests {
             login: String::new(),
             password: String::new(),
             proxy_id: None,
+            proxy_url: None,
         };
         let res = upload(&config, dir.path(), None);
         assert!(!res.succeed);
         assert_eq!(res.ko, vec!["no cloud setting found"]);
+    }
+
+    #[test]
+    fn resolve_proxy_url_uses_secret_and_percent_encodes() {
+        let tmp = tempfile::tempdir().unwrap();
+        let key = "mk";
+        let proxies = json!({
+            "proxies": [{
+                "id": "p1", "name": "corp", "type": "HTTP",
+                "host": "proxy.example", "port": 3128, "secretId": "s1"
+            }]
+        });
+        let secrets = json!({
+            "secrets": [{"id": "s1", "login": "us er", "password": "p@ss:word"}]
+        });
+        fs::write(
+            tmp.path().join(PROXIES_JSON),
+            yaet_cipher::encrypt_string(&proxies.to_string(), key).unwrap(),
+        )
+        .unwrap();
+        fs::write(
+            tmp.path().join(SECRETS_JSON),
+            yaet_cipher::encrypt_string(&secrets.to_string(), key).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(
+            resolve_proxy_url(tmp.path(), key, "p1").as_deref(),
+            Some("http://us%20er:p%40ss%3Aword@proxy.example:3128")
+        );
+        assert_eq!(resolve_proxy_url(tmp.path(), key, "missing"), None);
+    }
+
+    #[test]
+    fn resolve_proxy_url_falls_back_without_credentials() {
+        let tmp = tempfile::tempdir().unwrap();
+        let key = "mk";
+        let proxies = json!({
+            "proxies": [{
+                "id": "p2", "name": "plain", "type": "HTTP",
+                "host": "127.0.0.1", "port": 8088
+            }]
+        });
+        fs::write(
+            tmp.path().join(PROXIES_JSON),
+            yaet_cipher::encrypt_string(&proxies.to_string(), key).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(
+            resolve_proxy_url(tmp.path(), key, "p2").as_deref(),
+            Some("http://127.0.0.1:8088")
+        );
     }
 }

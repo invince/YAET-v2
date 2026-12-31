@@ -30,12 +30,13 @@ fn cloud_config_from_payload(payload: &Value) -> Result<ops_cloud::CloudConfig, 
     if config.url.trim().is_empty() {
         return Err("no cloud setting found".into());
     }
+    let key = master_key();
     if config.login.is_empty() && config.password.is_empty() {
         if let Some(secret_id) = data.get("secretId").and_then(Value::as_str) {
             if !secret_id.is_empty() {
-                if let Some(key) = master_key() {
+                if let Some(key) = key.as_deref() {
                     if let Ok(raw) = std::fs::read_to_string(config_dir().join(yaet_core::SECRETS_JSON)) {
-                        if let Ok(plain) = yaet_cipher::decrypt_string(raw.trim(), &key) {
+                        if let Ok(plain) = yaet_cipher::decrypt_string(raw.trim(), key) {
                             if let Ok(secrets) = serde_json::from_str::<Value>(&plain) {
                                 let cloud_value = serde_json::json!({"secretId": secret_id});
                                 if let Some((login, password)) =
@@ -48,6 +49,11 @@ fn cloud_config_from_payload(payload: &Value) -> Result<ops_cloud::CloudConfig, 
                     }
                 }
             }
+        }
+    }
+    if let (Some(key), Some(proxy_id)) = (key.as_deref(), config.proxy_id.as_deref()) {
+        if let Some(proxy_url) = ops_cloud::resolve_proxy_url(&config_dir(), key, proxy_id) {
+            config = config.with_proxy_url(proxy_url);
         }
     }
     Ok(config)

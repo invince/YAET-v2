@@ -892,26 +892,29 @@ async fn run_cloud(argv: Vec<String>) -> Result<i32, String> {
 }
 
 fn resolve_cloud_credentials(
-    config: yaet_ops::cloud::CloudConfig,
+    mut config: yaet_ops::cloud::CloudConfig,
     cloud: &Value,
     key: &str,
     dir: &Path,
 ) -> yaet_ops::cloud::CloudConfig {
-    if !config.login.is_empty() || !config.password.is_empty() {
-        return config;
+    if config.login.is_empty() && config.password.is_empty() {
+        if let Ok(raw) = std::fs::read_to_string(dir.join(yaet_core::SECRETS_JSON)) {
+            if let Ok(plain) = yaet_cipher::decrypt_string(raw.trim(), key) {
+                if let Ok(secrets) = serde_json::from_str::<Value>(&plain) {
+                    if let Some((login, password)) =
+                        yaet_ops::cloud::credential_from_secret(cloud, Some(&secrets))
+                    {
+                        config = config.with_credentials(login, password);
+                    }
+                }
+            }
+        }
     }
-    let Ok(raw) = std::fs::read_to_string(dir.join(yaet_core::SECRETS_JSON)) else {
-        return config;
-    };
-    let Ok(plain) = yaet_cipher::decrypt_string(raw.trim(), key) else {
-        return config;
-    };
-    let Ok(secrets) = serde_json::from_str::<Value>(&plain) else {
-        return config;
-    };
-    match yaet_ops::cloud::credential_from_secret(cloud, Some(&secrets)) {
-        Some((login, password)) => config.with_credentials(login, password),
-        None => config,
+    if let Some(proxy_id) = config.proxy_id.clone() {
+        if let Some(proxy_url) = yaet_ops::cloud::resolve_proxy_url(dir, key, &proxy_id) {
+            config = config.with_proxy_url(proxy_url);
+        }
     }
+    config
 }
 

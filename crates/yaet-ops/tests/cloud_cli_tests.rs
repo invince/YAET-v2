@@ -60,6 +60,7 @@ fn cloud_upload_plan_download_roundtrip() {
         login: "tester".into(),
         password: "pw".into(),
         proxy_id: None,
+        proxy_url: None,
     };
     let up = upload(&config, &dir, None);
     assert!(up.succeed, "{up:?}");
