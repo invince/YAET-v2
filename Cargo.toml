@@ -12,6 +12,7 @@ members = [
   "crates/yaet-session",
   "crates/yaet-connectors",
   "crates/yaet-ai",
+  "crates/yaet-plugin",
   "crates/yaet-surfaces",
   "src-tauri",
   "integration",

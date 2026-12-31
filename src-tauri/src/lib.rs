@@ -7,6 +7,7 @@ pub mod approval_bridge;
 pub mod audit;
 pub mod cloud;
 pub mod desktop;
+pub mod plugins;
 pub mod support;
 pub mod rdp;
 pub mod vnc;
@@ -42,6 +43,11 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use crate::ai_commands::{ai_fetch_models, ai_send_chat, ai_send_chat_stream, ai_read_context_file, ai_send_with_tools, acp_send, acp_fetch_models, acp_close};
+use crate::plugins::{
+    plugins_disable, plugins_enable, plugins_frame_session, plugins_get_external_dir,
+    plugins_get_merged_manifest, plugins_install_examples, plugins_list, plugins_list_examples,
+    plugins_read_frontend, plugins_reload_external, plugins_rpc, plugins_rpc_send,
+};
 use serde::Serialize;
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -1994,6 +2000,52 @@ pub fn run() {
         )),
     };
     let mut builder = tauri::Builder::default()
+        .register_uri_scheme_protocol("yaet-plugin", |ctx, request| {
+            let uri = request.uri().clone();
+            let app = ctx.app_handle();
+            let segments: Vec<&str> = uri
+                .path()
+                .split('/')
+                .filter(|s| !s.is_empty())
+                .collect();
+            // WebKitGTK can present custom schemes as `scheme://localhost/<...>`;
+            // accept both `yaet-plugin://<id>/<token>/<file>` and that shape.
+            let host = uri.host().unwrap_or("").to_string();
+            let (plugin_id, token, file) = if host == "localhost" {
+                (
+                    segments.first().copied().unwrap_or("").to_string(),
+                    segments.get(1).copied().unwrap_or(""),
+                    segments.get(2).copied().unwrap_or(""),
+                )
+            } else {
+                (
+                    host,
+                    segments.first().copied().unwrap_or(""),
+                    segments.get(1).copied().unwrap_or(""),
+                )
+            };
+            let allowed = app
+                .try_state::<crate::plugins::PluginRuntimeState>()
+                .map(|state| state.frames.plugin_for(token, &plugin_id))
+                .unwrap_or(false);
+            if !allowed {
+                return tauri::http::Response::builder()
+                    .status(404)
+                    .body(b"not found".to_vec())
+                    .unwrap_or_else(|_| tauri::http::Response::new(b"not found".to_vec()));
+            }
+            match crate::plugins::serve_frontend(app, &plugin_id, file) {
+                Some((content_type, body)) => tauri::http::Response::builder()
+                    .status(200)
+                    .header("content-type", content_type)
+                    .body(body)
+                    .unwrap_or_else(|_| tauri::http::Response::new(Vec::new())),
+                None => tauri::http::Response::builder()
+                    .status(404)
+                    .body(b"not found".to_vec())
+                    .unwrap_or_else(|_| tauri::http::Response::new(b"not found".to_vec())),
+            }
+        })
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_process::init())
@@ -2024,6 +2076,7 @@ pub fn run() {
             // Default: closing hides to tray when the tray is available.
             desktop.close_to_tray.store(true, std::sync::atomic::Ordering::SeqCst);
             app.manage(desktop);
+            app.manage(crate::plugins::PluginRuntimeState::new(handle.clone()));
             let _ = crate::desktop::build_tray(&handle);
             let _ = crate::desktop::register_global_shortcut(&handle);
             let handle2 = handle.clone();
@@ -2059,6 +2112,18 @@ pub fn run() {
             acp_send,
             acp_fetch_models,
             acp_close,
+            plugins_list,
+            plugins_get_merged_manifest,
+            plugins_get_external_dir,
+            plugins_read_frontend,
+            plugins_frame_session,
+            plugins_reload_external,
+            plugins_enable,
+            plugins_disable,
+            plugins_list_examples,
+            plugins_install_examples,
+            plugins_rpc,
+            plugins_rpc_send,
             known_hosts_list,
             known_hosts_add,
             known_hosts_remove,

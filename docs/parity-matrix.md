@@ -1,6 +1,6 @@
 # YAET v1 → v2 Parity Matrix
 
-Status: 2026-12-31, against `c4da8c9` (M7 implemented: cloud sync/backup, tray/menu/shortcuts,
+Status: 2026-12-31, M7 + M8 plugin runtime (`yaet-plugin`) implemented (cloud sync/backup, tray/menu/shortcuts,
 notifications, auto-update, v1 migration wizard, 4-platform release workflow, tag `yaet2-v8.3.0`).
 Companion to `docs/tauri-v2-rewrite-plan.md`; per-milestone checklist in `docs/milestones.md`.
 
@@ -62,7 +62,7 @@ surface (21 shared tools, `yaet-surfaces` CLI); **Test** = automated coverage in
 | SMB/Samba file explorer | `yaet-connectors/smb.rs` (pure-Rust `smb2`) | `session.fe.samba.register` + file explorer bridge/UI wired | `samba_*` tools (10) | connector/tools compile; Docker `samba_integration` (real Samba) | ✅ basic parity (list/read/write/delete/rename/copy/move/mkdir/search/download); per-op connection model |
 | VNC remote desktop | `yaet-ops/vnc.rs` WS proxy (Rust) | v1 UI copied, noVNC in renderer | — | `vnc_integration` (Docker x11vnc), `vnc_benchmark`, WebView bench | 🟡 D6 fallback recorded: Rust proxy + WebView decode; input round-trip / encoding matrix bench missing |
 | RDP remote desktop | `yaet-ops/rdp.rs` RDCleanPath proxy (Rust, TLS + TOFU pins) | v1 UI copied, `ironrdp-wasm` in renderer | — | `rdp_integration` (Docker xrdp: X.224+TLS+TOFU), DER unit tests, WebView bench | 🟡 D6 fallback recorded: Rust proxy + WebView decode; sustained high-refresh / input latency bench missing |
-| Plugin-provided connectors/desktops (WebDAV/S3/SPICE examples) | — | plugin UI code present | — | — | ⛔ plugin runtime/SDK missing (M8) |
+| Plugin-provided connectors/desktops (WebDAV/S3/SPICE examples) | `yaet-plugin` sidecar JSON-RPC + `plugins.*` Tauri commands (`src-tauri/src/plugins.rs`) | sandboxed `yaet-plugin://` iframe (`PluginFrameBridgeService`) | — | `plugin_tests.rs` (10), `webdav_integration` (Docker wsgidav), `plugin-frame-bridge.service.spec.ts` | ✅ WebDAV 示例完整迁移；S3/SPICE 仅 v1 示例（v2 SDK 有迁移路径，见 `docs/plugin-sdk.md`） |
 
 ## 4. Protocol surfaces (headless)
 
@@ -94,7 +94,7 @@ surface (21 shared tools, `yaet-surfaces` CLI); **Test** = automated coverage in
 |---|---|---|---|---|---|
 | Cloud sync via git repo | `yaet-ops/cloud.rs` (git CLI, askpass, `proxyId`→`http.proxy`, plan/upload/download, force-local/remote, backups) | cloud menu (upload/download + E2 decision dialog) via bridge | `yaet cloud status|plan|download|setup` | `yaet-ops` cloud tests (bare repo roundtrip, proxy resolution), v1↔v2 shared-repo manual verification | ✅ |
 | Config backup archive export/import | `yaet-ops/backup.rs` (zip of encrypted stores, traversal guard, restore backup dir) | cloud menu backup/restore via native picker | `setting.backup`/`setting.backup.restore` channels | `yaet-ops` backup tests (roundtrip, traversal skip) | ✅ |
-| Plugin system (manifest hash, iframe RPC, host isolation, lazy/idle reap, 10 bundled plugins) | — | plugin UI code copied, no backend | — | — | ⛔ (no Rust plugin runtime; M8) |
+| Plugin system (manifest hash, iframe RPC, host isolation, lazy/idle reap, 10 bundled plugins) | `crates/yaet-plugin`: `PluginHost`（discover/enable/disable/merged manifest/frame sessions/idle reap）, `SidecarRuntime`（stdio 行 JSON-RPC）, `channels.rs`（声明 + crown jewel + policy effect 三重门禁） | 10 个 bundled 前端 + 外部插件 `yaet-plugin://` 沙箱 iframe；`plugins.*` 桥接已实现（`plugins.rpc`/`rpcSend` 不再占位） | `plugins.list` 等 12 个 Tauri 命令（已审计，拒绝写 `record_plugin_deny`） | `plugin_tests.rs` (10), `channels.rs`/`manifest.rs` 单测 (11), `webdav_integration`, 前端 specs (40 plugin specs) | ✅ 运行时与 SDK 完成；bundled 插件后端为 Rust crate/ops（按 D3/D4 有意更换）；性能复测/安全回归补齐待做 |
 | Tray / app menu / global shortcuts / notifications | `src-tauri/desktop.rs`（托盘 + 关闭到托盘、可选 `general.globalShortcut` 全局快捷键、`terminal.notify` OS 通知 + 按设置的 webhook；应用菜单与 DevTools 仅 dev 构建启用）、插件 `notification/global-shortcut/dialog/process` | 托盘 Show/Hide/Quit；dev 菜单 Quit/Reload/DevTools/Check updates（prod 无菜单） | `desktop.*` 命令 + `terminal.notify`（已审计） | smoke e2e（启动）、单测 webhook/设置解析 | ✅ |
 | Auto-update | `tauri-plugin-updater` + `desktop::check_for_updates`（读 `settings.general.updateChannel/autoUpdate`，启动自动检查 + 手动 `check-for-updates`，事件 `updater://update-available`） | 设置页 Check for Updates 按钮（桥接 `check-for-updates`） | `check_for_updates` 命令（已审计） | 未配置签名密钥时返回明确错误；release workflow 注入 pubkey 并签名 `.sig`/`latest.json`；`yaet2-v8.3.0` 四平台产物与 `latest.json` 已发布 | 🟡 代码与发布签名已通过；应用内下载安装更新待实机验证 |
 | Packaging & release (AppImage/deb/NSIS/dmg×arm64, updater signing, CI release) | `.github/workflows/release.yml`（4 平台矩阵：Linux x86_64/arm64 AppImage+deb、Windows x64 NSIS、macOS arm64 app+dmg） | — | `yaet2-v*` tag → GitHub Release + `latest.json` | `yaet2-v8.3.0` 已发布：Linux x86_64/arm64 AppImage+deb、Windows x64 NSIS、macOS arm64 dmg/app.tar.gz，均带 `.sig` + `latest.json`；macOS 公证、Windows WebView2 检测未做 | ✅ 自动构建与发布已完成；系统级签名/检测待补 |
@@ -121,4 +121,4 @@ surface (21 shared tools, `yaet-surfaces` CLI); **Test** = automated coverage in
 2. **Close P0/P1 stubs** (`session_*`, `exec_detach/kill`, `exec_read(pid)`) — done (`yaet-tools/detached.rs`, `yaet-tools/sessions.rs`).
 3. **M5 connector parity**: ~~telnet~~ (done), ~~serial~~ (done), ~~FTP~~ (done), ~~SMB/Samba~~ (done), WinRM command exec landed (interactive PTY bridge still missing); VNC/RDP (M6) done with D6 fallback exception.
 4. **M7 runtime survival features**: ~~cloud sync~~, ~~backup archive~~, ~~tray/notifications/shortcuts~~, ~~auto-update~~, ~~v1 migration wizard~~, ~~packaging/release workflow~~ (all done); plugin runtime deferred to M8.
-5. **M8**: plugin runtime/SDK, cross-platform e2e CI, remaining security parity tests from v1 `*.spec.js`, release-build performance re-test.
+5. **M8**: ~~plugin runtime/SDK~~ (done: `yaet-plugin` sidecar + iframe + WebDAV example/integration), cross-platform e2e CI, remaining security parity tests from v1 `*.spec.js`, release-build performance re-test.

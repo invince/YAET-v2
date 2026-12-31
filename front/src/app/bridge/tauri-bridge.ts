@@ -677,6 +677,12 @@ function compatSend(channel: string, data?: unknown): void {
       void invoke('rdp_close', { id }).catch(() => undefined);
       break;
     }
+    case 'plugins.rpcSend': {
+      void invoke('plugins_rpc_send', { request: payload }).catch((err) => {
+        console.warn('[yaet bridge] plugins_rpc_send failed', err);
+      });
+      break;
+    }
     case 'session.open.terminal.serial': {
       openSerialCompat(payload);
       break;
@@ -996,9 +1002,27 @@ async function compatInvoke(channel: string, data?: unknown): Promise<unknown> {
     case 'app.startup-error':
       return null;
     case 'plugins.getMergedManifest':
-      return pluginManifest;
+      return await invoke('plugins_get_merged_manifest');
     case 'plugins.list':
-      return Object.entries(((pluginManifest as any)?.plugins ?? {})).map(([id, p]: [string, any]) => ({ id, ...p }));
+      return await invoke('plugins_list');
+    case 'plugins.getExternalDir':
+      return await invoke('plugins_get_external_dir');
+    case 'plugins.readFrontend':
+      return await invoke('plugins_read_frontend', { pluginId: String(payload ?? '') });
+    case 'plugins.frameSession':
+      return await invoke('plugins_frame_session', { pluginId: String(payload ?? '') });
+    case 'plugins.reloadExternal':
+      return await invoke('plugins_reload_external');
+    case 'plugins.enable':
+      return await invoke('plugins_enable', { pluginId: String(payload ?? '') });
+    case 'plugins.disable':
+      return await invoke('plugins_disable', { pluginId: String(payload ?? '') });
+    case 'plugins.listExamples':
+      return await invoke('plugins_list_examples');
+    case 'plugins.installExamples':
+      return await invoke('plugins_install_examples', { ids: Array.isArray(payload) ? payload.map(String) : [] });
+    case 'plugins.rpc':
+      return await invoke('plugins_rpc', { request: payload });
     default:
       console.info(`[yaet bridge] invoke('${channel}') not implemented`, data);
       return null;
@@ -1083,11 +1107,13 @@ export async function initTauriBridge(): Promise<YaetBridge> {
       addListener(channel, callback, CORE_ON_CHANNELS);
     },
     removeAllListeners,
-    pluginRpc() {
-      return Promise.reject(new Error('plugins.rpc is not implemented in M0'));
+    pluginRpc(request) {
+      return invoke('plugins_rpc', { request });
     },
-    pluginRpcSend() {
-      console.info('[yaet bridge] pluginRpcSend is not implemented yet');
+    pluginRpcSend(request) {
+      void invoke('plugins_rpc_send', { request }).catch((err) => {
+        console.warn('[yaet bridge] plugins_rpc_send failed', err);
+      });
     },
   };
 

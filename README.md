@@ -2,7 +2,7 @@
 
 Tauri 2 + Rust rewrite of YAET — **Yet Another Endpoint Toolkit** (v1 keeps its original **Yet Another Electron Terminal** name). No Electron, no Node runtime in the shipped app.
 
-Status: **M0–M7 implemented; `yaet2-v8.3.0` released for 4 platforms** — shell/bridge, core/cipher/keyring/v1 import, execution lifecycle/policy/audit/agent registry, SSH connector loop, unified `yaet2` CLI/MCP/ACP entry + AI chat, Telnet/Serial/FTP/Samba/WinRM connectors, VNC/RDP remote desktop (D6 fallback exception recorded), cloud sync/backup, tray/menu/shortcuts/notifications/auto-update, v1 migration wizard, and a 4-platform release workflow (Linux x86_64, Linux aarch64, Windows x64, macOS arm64). See [`docs/milestones.md`](docs/milestones.md) for the per-milestone checklist and gaps.
+Status: **M0–M7 implemented, M8 in progress; `yaet2-v8.3.0` released for 4 platforms** — shell/bridge, core/cipher/keyring/v1 import, execution lifecycle/policy/audit/agent registry, SSH connector loop, unified `yaet2` CLI/MCP/ACP entry + AI chat, Telnet/Serial/FTP/Samba/WinRM connectors, VNC/RDP remote desktop (D6 fallback exception recorded), cloud sync/backup, tray/menu/shortcuts/notifications/auto-update, v1 migration wizard, a 4-platform release workflow (Linux x86_64, Linux aarch64, Windows x64, macOS arm64), and the M8 plugin runtime/SDK (`yaet-plugin` sidecar JSON-RPC + sandboxed iframe, WebDAV example + Docker integration). See [`docs/milestones.md`](docs/milestones.md) for the per-milestone checklist and gaps.
 
 - Milestone progress & gaps: [`docs/milestones.md`](docs/milestones.md)
 - Parity matrix: [`docs/parity-matrix.md`](docs/parity-matrix.md)
@@ -13,6 +13,7 @@ Status: **M0–M7 implemented; `yaet2-v8.3.0` released for 4 platforms** — she
 - M3 SSH parity: [`docs/m3-ssh-parity.md`](docs/m3-ssh-parity.md)
 - M6 remote desktop status: [`docs/m6-status.md`](docs/m6-status.md)
 - M6 benchmark: [`docs/m6-benchmark.md`](docs/m6-benchmark.md)
+- Plugin SDK: [`docs/plugin-sdk.md`](docs/plugin-sdk.md)
 - Keyboard shortcuts: [`docs/keyboard-shortcuts.md`](docs/keyboard-shortcuts.md)
 
 ## Layout
@@ -30,7 +31,9 @@ crates/yaet-connectors/   local PTY, SSH/SFTP/SOCKS5, telnet, serial, FTP, SMB, 
 crates/yaet-session/      asciinema v2 recording and session registry
 crates/yaet-ops/          cloud sync, backup archive, file explorer, tunnels, PTY, VNC/RDP proxies
 crates/yaet-ai/           OpenAI-compatible provider client
+crates/yaet-plugin/       plugin SDK + host: manifest hash/gate, sidecar JSON-RPC, iframe sessions
 crates/yaet-surfaces/     mcp / acp / cli / ai_chat (shared runtime)
+ext-plugins-example/      v2 external plugin examples (WebDAV FILE_EXPLORER)
 src-tauri/                Tauri shell: commands, audit wrapper, approval bridge, desktop (tray/menu/shortcut/updater)
 front/                    Angular 22 renderer + Tauri IPC bridge + xterm terminal
 integration/              Docker fixtures and Rust integration tests (sshd, telnetd, ftp, samba, vnc, rdp)
@@ -76,6 +79,44 @@ Configuration directories follow plan decision D5:
 | e2e (`YAET_ENV=e2e`) | `$YAET_HOME/.yaet-v2` |
 
 `YAET_HOME` overrides the base directory everywhere.
+
+## Troubleshooting
+
+### Linux: window opens completely black (WebKitGTK + NVIDIA)
+
+Symptom: the window frame appears but the webview content stays black; the
+journal / stderr shows repeated
+
+```
+KMS: DRM_IOCTL_MODE_CREATE_DUMB failed: Permission denied
+Failed to create GBM buffer of size 1200x800: Permission denied
+```
+
+Cause: WebKitGTK's DMA-BUF renderer cannot create GBM buffers with the NVIDIA
+proprietary driver (seen on aarch64 GB10 as well as other NVIDIA setups), so
+nothing is ever painted. This is not a frontend or packaging failure.
+
+Workaround: disable the DMA-BUF renderer for the GUI process —
+
+```bash
+env WEBKIT_DISABLE_DMABUF_RENDERER=1 yaet2          # deb / loose binary
+env WEBKIT_DISABLE_DMABUF_RENDERER=1 ./YAET2_*.AppImage
+```
+
+For an icon launch, prefix the `Exec=` line of the desktop entry
+(`/usr/share/applications/yaet2.desktop` for the deb, or your own copy under
+`~/.local/share/applications/`):
+
+```ini
+Exec=env WEBKIT_DISABLE_DMABUF_RENDERER=1 yaet2
+```
+
+`WEBKIT_DISABLE_DMABUF_RENDERER=1` alone is sufficient —
+`WEBKIT_DISABLE_COMPOSITING_MODE=1` is not needed. Only the GUI is affected;
+headless subcommands (`yaet2 mcp`, `acp`, `doctor`, …) never open a webview.
+
+CI does not catch this: the bundle/e2e jobs run under Xvfb, whose software
+rendering never hits the GBM path.
 
 ## Releases
 

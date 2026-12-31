@@ -1,0 +1,38 @@
+{
+  "id": "webdav-file-explorer",
+  "name": "WebDAV File Explorer",
+  "version": "2.0.0",
+  "description": "YAET v2 SDK example: external WebDAV file explorer sidecar (stdio JSON-RPC) + sandboxed iframe UI",
+  "category": "FILE_EXPLORER",
+  "profileType": "WEBDAV_FILE_EXPLORER",
+  "defaultPort": 443,
+  "icon": "cloud",
+  "enabled": true,
+  "secretTypes": [
+    "LOGIN_PASSWORD"
+  ],
+  "supportedAuthTypes": [
+    "N/A",
+    "login",
+    "secret"
+  ],
+  "backend": {
+    "entry": "./backend/sidecar.py"
+  },
+  "frontend": {
+    "entry": "./frontend/index.js",
+    "profileFormElement": "webdav-profile-form"
+  },
+  "ipc": {
+    "send": [],
+    "invoke": [
+      "session.fe.webdav.register",
+      "fe.list.webdav",
+      "fe.read.webdav",
+      "fe.write.webdav",
+      "fe.delete.webdav",
+      "fe.rename.webdav"
+    ],
+    "on": []
+  }
+}

@@ -34,6 +34,7 @@ yaet-tools = { path = "../crates/yaet-tools" }
 yaet-ops = { path = "../crates/yaet-ops" }
 yaet-session = { path = "../crates/yaet-session" }
 yaet-ai = { path = "../crates/yaet-ai" }
+yaet-plugin = { path = "../crates/yaet-plugin" }
 yaet-surfaces = { path = "../crates/yaet-surfaces" }
 tauri-plugin-global-shortcut = "2"
 tauri-plugin-notification = "2"

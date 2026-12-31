@@ -164,7 +164,7 @@ flowchart BT
     session --> ops
 ```
 
-没有 `yaet-plugin` crate；v2 还没有插件运行时（parity-matrix 标 ⛔，计划在 M8）。
+`yaet-plugin` 是 M8 新增的插件运行时 crate（Rust，不依赖 Tauri）：manifest 哈希/完整性、`channels.rs` 三重门禁、`SidecarRuntime`（stdio 行 JSON-RPC，lazy 启动 + 空闲回收）、`PluginHost`（discover/enable/disable/merged manifest/frame tokens/frontend 校验）。`src-tauri/src/plugins.rs` 是薄适配（capability 注入、`yaet-plugin://` 协议、审计包装）；外部插件 UI 在沙箱 iframe 中，经 `plugins.rpc` 调用，见 `docs/plugin-sdk.md`。
 
 ## 4. 与 v1 的架构对照
 
@@ -176,7 +176,7 @@ flowchart BT
 | deny 地板 / fail-closed | `deny` 不可放宽，ask 无 UI 立即拒 | 同语义（`yaet-policy/policy_config.rs`、`agent.rs`） | ✅ |
 | 唯一 approval queue | `runtime/policy/approvalQueue.js` | `yaet-policy/approval_queue.rs` + 唯一 UI 通道 approval_bridge.rs | ✅ |
 | 人类路径审计 | IPC/CLI 都过 humanExecution（有审计，不过 policy） | CLI 走 `run_human`；Tauri 命令全部经 `audit.rs::run_command` → `run_human`（`caller: ipc`，凭据参数 `[REDACTED]`，`pty_write`/`pty_resize` 按 noisy 规则不逐条写） | ✅ |
-| 连接器载体 | 全部是 plugin（Electron 插件，后端独立子进程） | 编译进 `yaet-connectors` 的模块，同进程 | 🔁 按 D3/D4 有意更换；插件运行时未做 |
+| 连接器载体 | 全部是 plugin（Electron 插件，后端独立子进程） | 内置连接器编译进 `yaet-connectors` 同进程；外部插件 = 独立 sidecar 进程（`yaet-plugin`）+ 沙箱 iframe 前端 | 🔁 内置按 D3/D4 有意更换；外部运行时 M8 已实现 |
 | 文件浏览器 / 隧道 / PTY | plugin `createRoutes` → IPC，业务在 `runtime/ops` | `yaet-ops/{file_explorer,tunnels,pty}` 承接业务；命令层只做参数适配；`tunnels` 用 `TunnelSinks` 回调 | ✅ 业务已下沉 |
 | RDP/VNC | 插件后端只是 WS 代理；WebView 里 ironrdp-wasm / noVNC 解码渲染 | `yaet-ops/{rdp,vnc}` 代理（事件通过 `EventSink` 注入）；前端仍用 ironrdp-wasm / noVNC | 🔁 D6 退路例外已记录（见 `m6-status.md` / `m6-benchmark.md`） |
 | AI chat | `adapter/ai/`（chat + functionLoop）在 runtime 进程内 | provider 在 `yaet-ai`，chat loop + 工具分发 + ACP prompt 桥在 `yaet-surfaces/ai_chat.rs`；`src-tauri/ai_commands.rs` 只做事件/审批适配 | ✅ 与 v1 对齐 |
@@ -198,12 +198,12 @@ flowchart BT
 **仍存偏差**：
 
 1. **RDP/VNC 采用 D6 退路**：Rust 只做代理，解码渲染仍在 WebView（ironrdp-wasm / noVNC）；例外已记录，`remote-desktop-bench.e2e.ts` 测得首帧 ~0.5 s、5 分钟 RSS 不变、空闲 CPU ≈0.3%，维持前端解码（见 `docs/m6-benchmark.md`）。
-2. **插件运行时/SDK 未实现**（M8）：外部插件（sidecar/WASM）仍是计划项。
+2. **插件运行时**：M8 已实现外部插件 sidecar JSON-RPC 运行时与 SDK（`yaet-plugin` + WebDAV 示例，见 `docs/plugin-sdk.md`）；外部插件与内置连接器的 v1 能力集合仍有差异（无 express/terminal 代理能力）。
 3. **WinRM 交互终端桥未接**（M5 缺口）：当前只有 WSMan 命令执行工具。
 4. **AI chat 工具集较小**：只有 21 个共享工具，v1 chat 暴露 36 个。
 
 ## 6. 下一步
 
 1. 验证 `yaet2-v8.3.0` 四平台 release 产物与自动更新。
-2. M8：插件运行时（sidecar JSON-RPC + iframe 前端）/ 插件 SDK、跨平台 e2e CI、release 构建性能复测。
+2. M8：~~插件运行时/SDK~~ 已完成；跨平台 e2e CI、release 构建性能复测、安全回归补齐。
 3. 补齐非阻塞缺口：WinRM 交互终端、VNC/RDP 输入往返/多编码对比基准、AI chat 工具集与多会话 e2e。

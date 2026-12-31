@@ -87,12 +87,29 @@ export class PluginFrameBridgeService {
     iframe.setAttribute('sandbox', 'allow-scripts allow-same-origin');
     iframe.setAttribute('referrerpolicy', 'no-referrer');
 
+    // The frame's origin differs by platform: WebKitGTK presents a custom
+    // scheme as `scheme://localhost`, Chromium/WebView2 as `scheme://<host>`.
+    // A sandboxed frame has an opaque origin (`"null"`), so check both shapes.
+    const frameOrigin = (url: string): string => {
+      try {
+        const parsed = new URL(url);
+        return parsed.host === 'localhost' ? `${parsed.protocol}//localhost` : `${parsed.protocol}//${parsed.host}`;
+      } catch {
+        return `yaet-plugin://${init.pluginId}`;
+      }
+    };
+    const origin = frameOrigin(frame.url);
+    const canonical = `yaet-plugin://${init.pluginId}`;
+    const altOrigins = Array.from(new Set([canonical, 'yaet-plugin://localhost']))
+      .filter((o) => o !== origin);
+
     const handle = new PluginFrameHandle({
       iframe,
       token,
       init,
       pluginId: init.pluginId,
-      origin: `yaet-plugin://${init.pluginId}`,
+      origin,
+      altOrigins,
       zone: this.zone,
       declared: (kind, channel) => this.declared(plugin, kind, channel),
       rpc: (request) => this.electron.pluginRpc(request),
@@ -127,6 +144,8 @@ export class PluginFrameHandle {
     pluginId: string;
     /** The frame's own origin — the only sender whose messages we accept. */
     origin: string;
+    /** Platform-specific alternate shape of the same origin (localhost). */
+    altOrigins?: string[];
     zone: NgZone;
     declared: (kind: 'invoke' | 'send' | 'on', channel: string) => boolean;
     rpc: (request: any) => Promise<any>;
@@ -208,7 +227,7 @@ export class PluginFrameHandle {
   private onMessage(event: MessageEvent): void {
     if (this.disposed) return;
     if (event.source !== this.options.iframe.contentWindow) return;
-    if (event.origin !== this.options.origin) return;
+    if (event.origin !== this.options.origin && !(this.options.altOrigins || []).includes(event.origin)) return;
     const data = event.data || {};
     if (data.token !== this.options.token) return;
 

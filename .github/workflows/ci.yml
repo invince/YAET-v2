@@ -37,7 +37,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y libdbus-1-dev pkg-config
       - run: npm ci
       - run: npm run test:cipher-js
-      - run: cargo test -p yaet-core -p yaet-cipher -p yaet-keyring -p yaet-connectors -p yaet-policy -p yaet-audit -p yaet-exec -p yaet-tools -p yaet-session
+      - run: cargo test -p yaet-core -p yaet-cipher -p yaet-keyring -p yaet-connectors -p yaet-policy -p yaet-audit -p yaet-exec -p yaet-tools -p yaet-plugin -p yaet-session
 
   tauri-check:
     strategy:

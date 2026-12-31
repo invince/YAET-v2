@@ -95,6 +95,7 @@ fn adapters_never_call_audit_writers_directly() {
         "src-tauri/src/ai_commands.rs",
         "src-tauri/src/approval_bridge.rs",
         "src-tauri/src/audit.rs",
+        "src-tauri/src/plugins.rs",
         "src-tauri/src/support.rs",
         "src-tauri/src/vnc.rs",
         "src-tauri/src/rdp.rs",
@@ -170,7 +171,11 @@ fn every_tauri_command_goes_through_the_audit_wrapper() {
     let noisy = ["pty_write", "pty_resize"];
     let mut offenders = Vec::new();
     let mut total = 0usize;
-    for rel in ["src-tauri/src/lib.rs", "src-tauri/src/ai_commands.rs"] {
+    for rel in [
+        "src-tauri/src/lib.rs",
+        "src-tauri/src/ai_commands.rs",
+        "src-tauri/src/plugins.rs",
+    ] {
         let src = read(rel);
         for (name, body) in command_bodies(&src) {
             total += 1;
@@ -191,6 +196,7 @@ fn every_tauri_command_goes_through_the_audit_wrapper() {
 fn every_tauri_command_is_registered_in_generate_handler() {
     let lib = read("src-tauri/src/lib.rs");
     let ai = read("src-tauri/src/ai_commands.rs");
+    let plugin_src = read("src-tauri/src/plugins.rs");
     let handler_start = lib.find("generate_handler![").expect("generate_handler!");
     let handler_end = lib[handler_start..].find(']').unwrap() + handler_start;
     let handler = &lib[handler_start..handler_end];
@@ -203,12 +209,12 @@ fn every_tauri_command_is_registered_in_generate_handler() {
             }
         }
     }
-    for (name, _) in command_bodies(&ai) {
-        if !handler.contains(&name) && !name.starts_with("pub") {
-            // ai_commands commands are re-exported via `use crate::ai_commands::{...}`;
-            // the handler list still has to name each one.
-            if !handler.contains(&name) {
-                missing.push(format!("ai_commands.rs: {name}"));
+    for (source, rel) in [(&ai, "ai_commands.rs"), (&plugin_src, "plugins.rs")] {
+        for (name, _) in command_bodies(source) {
+            if !handler.contains(&name) && !name.starts_with("pub") {
+                if !handler.contains(&name) {
+                    missing.push(format!("{rel}: {name}"));
+                }
             }
         }
     }

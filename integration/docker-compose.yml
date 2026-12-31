@@ -97,6 +97,19 @@ services:
       retries: 30
       start_period: 10s
 
+  webdav:
+    build:
+      context: ./docker
+      dockerfile: webdav.Dockerfile
+    image: yaet-v2-integration-webdav:python3.12
+    hostname: webdav
+    healthcheck:
+      test: ["CMD-SHELL", "python3 -c \"import socket; socket.create_connection(('127.0.0.1', 8080), 2).close()\""]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+      start_period: 3s
+
   test:
     build:
       context: ..
@@ -115,6 +128,8 @@ services:
       vnc:
         condition: service_healthy
       rdp:
+        condition: service_healthy
+      webdav:
         condition: service_healthy
     volumes:
       - ..:/src:ro
@@ -148,6 +163,9 @@ services:
       - YAET_IT_SMB_PASSWORD=tester
       - YAET_IT_SMB_DOMAIN=WORKGROUP
       - YAET_IT_SMB_SHARE=\\samba\\rw
+      - YAET_IT_WEBDAV_URL=http://webdav:8080
+      - YAET_IT_WEBDAV_USER=tester
+      - YAET_IT_WEBDAV_PASSWORD=tester
     command:
       - sh
       - -c
@@ -158,7 +176,8 @@ services:
         cargo test --locked -p yaet-integration-tests --test ftp_integration -- --test-threads=1 &&
         cargo test --locked -p yaet-integration-tests --test samba_integration -- --test-threads=1 &&
         cargo test --locked -p yaet-integration-tests --test vnc_integration -- --test-threads=1 &&
-        cargo test --locked -p yaet-integration-tests --test rdp_integration -- --test-threads=1
+        cargo test --locked -p yaet-integration-tests --test rdp_integration -- --test-threads=1 &&
+        cargo test --locked -p yaet-integration-tests --test webdav_integration -- --test-threads=1
 
 volumes:
   ssh-keys:

@@ -1,6 +1,6 @@
 # Yet Another Endpoint Toolkit（YAET）v2（Tauri）重写方案
 
-> 状态：已实施至 M7（M8 待开始）；进度清单见 `docs/milestones.md`
+> 状态：已实施至 M7，M8 进行中（插件运行时/SDK 已落地）；进度清单见 `docs/milestones.md`
 > 仓库：`YAET-v2`（独立仓库，v1 代码在 `YAET`，当前分支 `develop-tauri` 仅作参考与试验）
 > 命名：v2 全称 **Yet Another Endpoint Toolkit**（保留 `YAET` 缩写）；v1 仍是 Electron 应用，保留 **Yet Another Electron Terminal** 全称。
 > 日期：2026-12-27（2026-12-31 更新）
@@ -163,7 +163,7 @@ D6 说明：v1 的 RDP/VNC 后端插件只是 WebSocket/协议代理，实际解
 | M5 | Telnet、串口、FTP、Samba、WinRM + 文件浏览器组件 | 每类连接器有集成/演示路径；Samba/WinRM 风险已关闭 — **基本完成**（WinRM 交互终端桥未接；插件连接器依赖插件运行时） |
 | M6 | RDP、VNC 远程桌面：Rust 后端协议/解码 + 前端 canvas 渲染（连接/输入/剪贴板/缩放） | 与 v1 远程桌面体验对齐；VNC 编码覆盖与延迟达标（否则记录退回前端渲染的例外）— **已完成**（D6 退路例外已记录，剩余对比基准非阻塞） |
 | M7 | 云同步（git）、设置备份、托盘/菜单/快捷键/通知、自动更新、v1→v2 迁移向导 | RC 构建、三平台安装包、迁移路径演练通过 — **代码与发布流水线完成**；首次 `yaet2-v8.3.0` 四平台产物发布验证收尾（macOS 公证 / Windows WebView2 检测待补） |
-| M8 | Beta 发布、e2e 全平台回归、插件 SDK v2、性能复测 | 性能指标达标，文档更新，v1 进入维护模式 — **未开始** |
+| M8 | Beta 发布、e2e 全平台回归、插件 SDK v2、性能复测 | 性能指标达标，文档更新，v1 进入维护模式 — **进行中**（插件运行时/SDK v2 已落地：`yaet-plugin` crate + sidecar JSON-RPC + `yaet-plugin://` iframe 前端 + WebDAV 示例与 Docker 集成测试；Beta 发布/e2e CI/性能复测待做） |
 
 估算（参考，单人不确定度大）：Rust 后端 + 复用 Angular 约 5–8 个月；连 UI 一起重写 7–10 个月。2–3 人并行可在 3–5 个月推进到 M8，其中 M0–M3 是主链路不可并行压缩太多，M5/M6/前端适配/打包可并行。
 
