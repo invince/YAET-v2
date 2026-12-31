@@ -3,6 +3,7 @@
   "version": "8.3.0",
   "private": true,
   "scripts": {
+    "tauri": "tauri",
     "dev": "tauri dev",
     "build": "tauri build",
     "front:start": "npm --prefix front run start",
