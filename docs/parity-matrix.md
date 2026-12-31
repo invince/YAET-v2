@@ -100,6 +100,7 @@ surface (21 shared tools, `yaet-surfaces` CLI); **Test** = automated coverage in
 | Packaging & release (AppImage/deb/NSIS/dmg×arm64, updater signing, CI release) | `.github/workflows/release.yml`（4 平台矩阵：Linux x86_64/arm64 AppImage+deb、Windows x64 NSIS、macOS arm64 app+dmg） | — | `yaet2-v*` tag → GitHub Release + `latest.json` | `yaet2-v8.3.0` 已发布：Linux x86_64/arm64 AppImage+deb、Windows x64 NSIS、macOS arm64 dmg/app.tar.gz，均带 `.sig` + `latest.json`；macOS 公证、Windows WebView2 检测未做 | ✅ 自动构建与发布已完成；系统级签名/检测待补 |
 | v1 → v2 migration wizard | `yaet-core/v1_import.rs` (`preview_v1*` + `import_v1*`) | Settings → Import from v1 (`v1-import` component: preview/confirm/result/reload) via audited `v1_import_preview`/`v1_import_run` | CLI import surface | `core/tests/v1_import*.rs`, front spec | ✅ |
 | Tabs, split-screen, in-terminal search, command palette, themes, profile groups/tags/tree view | — | Angular front ported from v1 | — | front specs (561 pass) | 🟡 ported; not re-verified end-to-end in Tauri |
+| Performance baseline v1→v2 (cold start, idle RSS, session scaling, terminal echo, package size) | `scripts/bench/*.cjs` + wdio bench specs | — | CI `perf-gate` (`scripts/bench/check.cjs`, budgets) | `docs/perf-baseline.md` / `.json` (Linux arm64 Xvfb: 427→164 ms, 789→463 MB, 6→3 procs, 430→286 MB session delta, 212→56.5 MB) | 🟡 measured under Xvfb release builds; real-desktop GPU + Windows/macOS pending |
 | Custom commands / connections | profile model preserves unknown fields | v1 UI copied | — | — | 🟡 untested |
 
 ## 7. Test / verification summary
@@ -113,7 +114,7 @@ surface (21 shared tools, `yaet-surfaces` CLI); **Test** = automated coverage in
 - Frontend (Angular/Vitest-Karma specs): **551 passed**.
 - Cipher cross-language golden fixtures verified from JS and Rust.
 - E2E (Linux + Xvfb): `smoke`, `local-terminal`, `masterkey`, `ssh`, `remote-desktop-bench` specs exist; not yet in CI or on Windows/macOS.
-- Missing: cross-platform e2e CI, remaining v1 `*.spec.js` security-semantics regression tests, automated performance benchmark suite.
+- Missing: cross-platform e2e CI, remaining v1 `*.spec.js` security-semantics regression tests, real-desktop (GPU) performance re-test.
 
 ## 8. Priority rollout implied by this matrix
 

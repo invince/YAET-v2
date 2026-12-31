@@ -22,16 +22,22 @@ v2 选择**完全重做**：Rust 后端 + Tauri 2 壳，不再依赖 Node/Electr
 - 保留 Electron 的进程模型或 `window.electronAPI` 语义（前端会有一个桥接适配层，但内部实现全新）。
 - 重写所有 v1 文档/示例产物（仅在需要时迁移）。
 
-### 1.2 成功指标（待 Phase 0 实测基线后填入数值）
+### 1.2 成功指标（M8 实测，Linux/aarch64 Xvfb 软件渲染）
 
-需在 v1 上实测同一台机器同一 profile 下的基线，并在 v2 M8 复测：
+同机 v1 vs v2（release）实测，完整数据与可重复脚本见 `docs/perf-baseline.md` /
+`docs/perf-baseline.json`：
 
-- 冷启动到窗口可交互时间。
-- 空载常驻内存（RSS，按进程拆分）。
-- 打开 5 个 SSH 终端 / 1 个 SFTP / 1 个 VNC 后的内存增量。
-- 安装包体积。
-- 终端输入延迟（本地 pty 与 SSH）。
-- 三平台一致的功能清单覆盖率。
+| 指标 | v1 | v2 | 预算门禁 |
+|---|---|---|---|
+| 冷启动到窗口（3 次中位） | 427 ms | 164 ms | +50% 或 +150 ms |
+| 空载常驻内存（进程树 RSS） | 789.0 MB / 6 进程 | 463.3 MB / 3 进程 | +10% 或 +60 MB |
+| 终端输入回显（本地 PTY，20 键中位） | 11.65 ms | 10.0 ms | +50% 或 +5 ms |
+| 5 SSH + 1 SFTP + 1 VNC 内存增量 | +429.7 MB | +285.6 MB | +20% 或 +80 MB |
+| 安装载体体积 | Electron 203.2 MB + renderer 8.8 MB | 单二进制 56.5 MB | +25% 或 +8 MB |
+
+测量口径与命令见 `docs/perf-baseline.md` §2；门禁 `scripts/bench/check.cjs`
+（CI `perf-gate` job）。**待办**：真实桌面（GPU 合成）复测、Windows/macOS 冷启动与包体、
+三平台功能清单覆盖率。
 
 ## 2. 关键决策
 

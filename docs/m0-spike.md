@@ -64,7 +64,7 @@
 - [x] noVNC / ironrdp-wasm 在 Tauri WebView 中的兼容性（真实 WebView 首帧/内存/CPU，见 `m6-benchmark.md`）
 - [x] Rust 后端 VNC(RFB) / RDP(IronRDP) 解码评估：决定采用 D6 退路（代理在 Rust，解码渲染在 WebView），例外已记录
 - [x] 四平台打包与 `tauri-plugin-updater` 签名流程：release workflow 覆盖 Linux x86_64/arm64、Windows x64 NSIS、macOS arm64 app+dmg，tag `yaet2-v8.3.0` 验证中
-- [ ] v1 性能基线复测（干净环境）并填入方案 §1.2
+- [x] v1 性能基线复测（干净环境，Xvfb release 构建）并填入方案 §1.2
 
 ## v1 基线（初步，待干净环境复测）
 
@@ -72,7 +72,8 @@
 
 - 7 个 Electron/Chromium 进程，RSS 合计约 870 MB（main 约 323 MB、renderer 约 179 MB、GPU 约 147 MB、utility 约 71 MB、两个 zygote 约 53 MB、另一个主进程约 44 MB）
 - 同一台机器 Xvfb 下 M0 Tauri（debug）进程树约 543 MB（yaet 172 + WebKitWebProcess 323 + WebKitNetworkProcess 47），少于 v1 的约 870 MB / 7 进程
-- 两侧均受 Xvfb 软件渲染与同机负载影响，仅作数量级参考；后续在真实桌面环境、release 构建下复测
+- 两侧均受 Xvfb 软件渲染与同机负载影响，仅作数量级参考。
+- **M8 已复测**（release 构建、同机、脚本可重复）：v1 790 MB / 6 进程，v2 463 MB / 3 进程；冷启动 427→164 ms，包体 212→56.5 MB，详见 `docs/perf-baseline.md`。真实桌面（GPU 合成）与 Windows/macOS 仍待补。
 
 ## 下一步
 

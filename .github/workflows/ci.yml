@@ -89,3 +89,36 @@ jobs:
       - run: npm ci --prefix front
       - run: npm --prefix front run build
       - run: npx tauri build --debug --bundles deb --config '{"bundle":{"createUpdaterArtifacts":false}}'
+
+  perf-gate:
+    # Same-host v1→v2 performance gate (plan §1.2): cold start + idle RSS on a
+    # real release build under Xvfb, compared against docs/perf-baseline.json.
+    # Linux-only: the probes use xwininfo/ps/Xvfb.
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            front/package-lock.json
+            package-lock.json
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Install Linux system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libsoup-3.0-dev \
+            librsvg2-dev build-essential libssl-dev file libxdo-dev libayatana-appindicator3-dev \
+            xvfb x11-utils procps
+      - run: npm install
+      - run: npm ci --prefix front
+      - run: npm --prefix front run build
+      - name: Build release binary
+        run: cargo build --release -p yaet2 --features tauri/custom-protocol
+      - name: Measure and gate
+        run: |
+          node scripts/bench/apps.cjs --runs 1 --settle 1500 --idle 5000 \
+            --json /tmp/perf.json
+          node scripts/bench/check.cjs --measured /tmp/perf.json

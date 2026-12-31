@@ -1,0 +1,62 @@
+{
+  "generatedAt": "2026-12-31T21:17:06.257Z",
+  "platform": "linux-arm64-xvfb",
+  "builds": {
+    "v1": "electron 42 + v1 dist build (NODE_ENV=e2e, --headless)",
+    "v2": "release yaet2 (custom-protocol) build, Xvfb software rendering"
+  },
+  "v1": {
+    "coldStartMsMedian": 427,
+    "idleRssMbMedian": 789,
+    "processCountMedian": 6
+  },
+  "v2": {
+    "coldStartMsMedian": 164,
+    "idleRssMbMedian": 463.3,
+    "processCountMedian": 3
+  },
+  "terminal": {
+    "metric": "in-page keydown (helper textarea) \u2192 first mutation of xterm rendered rows, local PTY",
+    "keys": 20,
+    "v1": {
+      "medianMs": 11.65,
+      "minMs": 2.8,
+      "maxMs": 18.0
+    },
+    "v2": {
+      "medianMs": 10.0,
+      "minMs": 4.0,
+      "maxMs": 17.0,
+      "p95Ms": 17.0
+    }
+  },
+  "sessions": {
+    "scenario": "idle \u2192 +5 SSH terminal tabs (clone) \u2192 +1 SFTP explorer \u2192 +1 VNC desktop; summed process-tree RSS",
+    "v1": {
+      "baselineMb": 799.3,
+      "sshDeltaMb": 166.8,
+      "sftpDeltaMb": 124.0,
+      "vncDeltaMb": 138.9,
+      "totalDeltaMb": 429.7,
+      "processes": 9
+    },
+    "v2": {
+      "baselineMb": 334.0,
+      "sshDeltaMb": 203.8,
+      "sftpDeltaMb": 27.5,
+      "vncDeltaMb": 54.3,
+      "totalDeltaMb": 285.6,
+      "processes": 3
+    }
+  },
+  "sizes": {
+    "v1": {
+      "electronBinaryMb": 203.2,
+      "rendererDistMb": 8.8
+    },
+    "v2": {
+      "releaseBinaryMb": 56.5,
+      "baselineReleaseBinaryMb": 56.5
+    }
+  }
+}
