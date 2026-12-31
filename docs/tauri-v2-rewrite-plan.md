@@ -1,9 +1,9 @@
 # Yet Another Endpoint Toolkit（YAET）v2（Tauri）重写方案
 
-> 状态：草案（可在实施中迭代）
+> 状态：已实施至 M7（M8 待开始）；进度清单见 `docs/milestones.md`
 > 仓库：`YAET-v2`（独立仓库，v1 代码在 `YAET`，当前分支 `develop-tauri` 仅作参考与试验）
 > 命名：v2 全称 **Yet Another Endpoint Toolkit**（保留 `YAET` 缩写）；v1 仍是 Electron 应用，保留 **Yet Another Electron Terminal** 全称。
-> 日期：2026-12-27
+> 日期：2026-12-27（2026-12-31 更新）
 
 ## 1. 背景与目标
 
@@ -43,7 +43,7 @@ v2 选择**完全重做**：Rust 后端 + Tauri 2 壳，不再依赖 Node/Electr
 | D4 | 不提供 v1 JS 插件运行时兼容，不嵌 Node | 已定 | 提供 v2 插件 SDK 与迁移说明 |
 | D5 | JSON 配置格式与 v1 保持一致；用户目录用 `~/.yaet-v2` | 已定 | 见 §5.1；迁移=从 `~/.yaet` 读取/复制 |
 | D6 | RDP / VNC 协议在 Rust 后端实现，前端只渲染与输入 | 已定 | 详见 §3.2；VNC 编码覆盖/性能不达标时以 v1 前端方案作为退路（M0/M6 spike 验证） |
-| D7 | 使用新的 appId / bundle identifier：`io.github.invince.yaet` | 已定 | 与 v1 的 `io.github.invince` 区分，可并存安装；更新签名密钥/发布仓库待定 |
+| D7 | 使用新的 appId / bundle identifier：`io.github.invince.yaet` | 已定并落地 | 与 v1 的 `io.github.invince` 区分，可并存安装；发布仓库 `invince/YAET-v2`，更新签名密钥见 release workflow secrets |
 
 ## 3. 目标架构
 
@@ -155,15 +155,15 @@ D6 说明：v1 的 RDP/VNC 后端插件只是 WebSocket/协议代理，实际解
 
 | 阶段 | 内容 | 出口标准 |
 |---|---|---|
-| M0 | 仓库骨架、Cargo workspace、Tauri 窗口、Angular 桥接、打包与更新器探针、WebView 兼容 spike（xterm/noVNC/IME/剪贴板） | 三平台能构建并运行本地 PTY + xterm；spike 结论记录到 docs |
-| M1 | `yaet-core`：原子配置存储、profile/proxy/tunnel/known_hosts、v1 导入器；`yaet-cipher` + `yaet-keyring` | 真实 v1 数据迁移通过；密文 golden vectors 全绿 |
-| M2 | `yaet-exec` + `yaet-policy` + approval queue + `yaet-audit` + 核心 agent 工具 | 三行/两行审计、fail-closed、deny 地板、profile-only 测试全绿 |
+| M0 | 仓库骨架、Cargo workspace、Tauri 窗口、Angular 桥接、打包与更新器探针、WebView 兼容 spike（xterm/noVNC/IME/剪贴板） | 三平台能构建并运行本地 PTY + xterm；spike 结论记录到 docs — **基本完成**（Windows/macOS 真机手测与干净环境基线待补） |
+| M1 | `yaet-core`：原子配置存储、profile/proxy/tunnel/known_hosts、v1 导入器；`yaet-cipher` + `yaet-keyring` | 真实 v1 数据迁移通过；密文 golden vectors 全绿 — **已完成** |
+| M2 | `yaet-exec` + `yaet-policy` + approval queue + `yaet-audit` + 核心 agent 工具 | 三行/两行审计、fail-closed、deny 地板、profile-only 测试全绿 — **已完成** |
 | M3 | SSH 连接器闭环：PTY、exec、SFTP、SCP、端口转发、代理、known hosts、会话池/重连/录制 | **已完成**。SSH 功能对照表见 `docs/m3-ssh-parity.md`；Docker 集成测试（sshd）通过 |
-| M4 | `yaet-surfaces`：MCP / ACP / CLI 原生实现；AI chat 与 provider 接入 | v1 的 MCP/ACP 客户端可指向 v2；stdio 行为测试通过 |
-| M5 | Telnet、串口、FTP、Samba、WinRM + 文件浏览器组件 | 每类连接器有集成/演示路径；Samba/WinRM 风险已关闭 |
-| M6 | RDP、VNC 远程桌面：Rust 后端协议/解码 + 前端 canvas 渲染（连接/输入/剪贴板/缩放） | 与 v1 远程桌面体验对齐；VNC 编码覆盖与延迟达标（否则记录退回前端渲染的例外） |
-| M7 | 云同步（git）、设置备份、托盘/菜单/快捷键/通知、自动更新、v1→v2 迁移向导 | RC 构建、三平台安装包、迁移路径演练通过 |
-| M8 | Beta 发布、e2e 全平台回归、插件 SDK v2、性能复测 | 性能指标达标，文档更新，v1 进入维护模式 |
+| M4 | `yaet-surfaces`：MCP / ACP / CLI 原生实现；AI chat 与 provider 接入 | v1 的 MCP/ACP 客户端可指向 v2；stdio 行为测试通过 — **已完成**（AI chat 仅 21 共享工具、多会话未 e2e） |
+| M5 | Telnet、串口、FTP、Samba、WinRM + 文件浏览器组件 | 每类连接器有集成/演示路径；Samba/WinRM 风险已关闭 — **基本完成**（WinRM 交互终端桥未接；插件连接器依赖插件运行时） |
+| M6 | RDP、VNC 远程桌面：Rust 后端协议/解码 + 前端 canvas 渲染（连接/输入/剪贴板/缩放） | 与 v1 远程桌面体验对齐；VNC 编码覆盖与延迟达标（否则记录退回前端渲染的例外）— **已完成**（D6 退路例外已记录，剩余对比基准非阻塞） |
+| M7 | 云同步（git）、设置备份、托盘/菜单/快捷键/通知、自动更新、v1→v2 迁移向导 | RC 构建、三平台安装包、迁移路径演练通过 — **代码与发布流水线完成**；首次 `yaet2-v8.3.0` 四平台产物发布验证收尾（macOS 公证 / Windows WebView2 检测待补） |
+| M8 | Beta 发布、e2e 全平台回归、插件 SDK v2、性能复测 | 性能指标达标，文档更新，v1 进入维护模式 — **未开始** |
 
 估算（参考，单人不确定度大）：Rust 后端 + 复用 Angular 约 5–8 个月；连 UI 一起重写 7–10 个月。2–3 人并行可在 3–5 个月推进到 M8，其中 M0–M3 是主链路不可并行压缩太多，M5/M6/前端适配/打包可并行。
 
@@ -200,10 +200,10 @@ D6 说明：v1 的 RDP/VNC 后端插件只是 WebSocket/协议代理，实际解
 
 ## 10. 开放问题（实施前需拍板）
 
-1. 应用显示名已定：**Yet Another Endpoint Toolkit（YAET）**；更新签名密钥托管与发布仓库 / 渠道仍待定。
-2. macOS e2e 策略与三平台 CI 矩阵/构建机。
-3. v1 功能范围的"必须对等"清单，以及可延期项（例如云同步/示例插件/某些协议）。
-4. D6 退路触发条件：VNC 在 M0/M6 spike 中编码覆盖/延迟/CPU 达到什么阈值时退回前端 noVNC 渲染。
+1. 应用显示名已定：**Yet Another Endpoint Toolkit（YAET）**；发布仓库与更新签名密钥已定（`invince/YAET-v2` + release secrets），渠道规则为 tag 含 `-` 即 prerelease。
+2. macOS e2e 策略与四平台（Linux x86_64/arm64、Windows x64、macOS arm64）CI 矩阵：当前 CI 仅 check + Linux bundle probe，e2e 仅本地 Linux。
+3. v1 功能范围的"必须对等"清单，以及可延期项：插件运行时/SDK（M8）、WinRM 交互终端、VNC/RDP Rust 解码（D6 例外已定）。
+4. D6 退路：已按实测决定维持前端 noVNC / ironrdp-wasm 解码（见 `m6-status.md` / `m6-benchmark.md`）；待补输入往返延迟与多编码/帧率对比。
 
 ## 11. v1 参考位置
 

@@ -1,7 +1,7 @@
 # M0 — 骨架、Angular 桥接与兼容性 Spike
 
 > 对应 issue #1（里程碑 M0）。本文件记录 M0 当前进度、环境验证结论与待完成 spike。
-> 日期：2026-12-27
+> 日期：2026-12-27（2026-12-31 更新）
 
 ## 已完成
 
@@ -37,11 +37,12 @@
 
 ### CI 骨架
 
-- `.github/workflows/ci.yml`：
+- `.github/workflows/ci.yml`（当前）：
   - `frontend`：`npm ci && npm run build`（front）
-  - `rust-test`：`cargo test -p yaet-core -p yaet-connectors`
-  - `tauri-check`：三平台矩阵，安装平台依赖后 `cargo check -p yaet`
-  - `bundle-probe`：Ubuntu 上 `tauri build --debug --bundles deb` 打包探针
+  - `rust-test`：cipher JS golden + `cargo test`（core/cipher/keyring/connectors/policy/audit/exec/tools/session）
+  - `tauri-check`：三平台矩阵（Linux/Windows/macOS）`cargo check -p yaet2`
+  - `bundle-probe`：Ubuntu 上 `tauri build --debug --bundles deb`（关闭 updater 产物避免 CI 需要签名 key）
+- `.github/workflows/release.yml`：`yaet2-v*` tag 触发四平台构建并发布 GitHub Release + `latest.json`
 
 ## 验证记录（本机，已安装系统开发包）
 
@@ -49,9 +50,9 @@
 - `npm --prefix front run build`：通过，initial bundle 约 558 kB raw / 124 kB transfer
 - `npx tauri info`：`webkit2gtk-4.1 2.52.6`、`rsvg2 2.58.0` 均通过；tauri 2.13.1 / tauri-build 2.8.1 / wry 0.58.2
 - `cargo check -p yaet`：通过（无警告）
-- `npx tauri build --debug --bundles deb`：通过，产出 `YAET_0.1.0_arm64.deb`（41.54 MiB）
+- `npx tauri build --debug --bundles deb`：通过，产出 `YAET_0.1.0_arm64.deb`（41.54 MiB）（早期骨架版本；现版本 `8.3.0`）
 - 在 Xvfb 1280x800 软件渲染下真实启动 `target/debug/yaet`：
-  - 窗口标题 YAET v0.1.0，顶部 `linux (aarch64)`，configDir 为 `$YAET_HOME/.yaet-v2`
+  - 窗口标题 YAET v0.1.0（后续改为 YAET2），顶部 `linux (aarch64)`，configDir 为 `$YAET_HOME/.yaet-v2`
   - 本地 shell 自动连接（`status: connected`），WebGL renderer 可用
   - xdotool 输入 `echo hello-yaet-m0` 收到正确回显，界面显示 `echo 6.0 ms`
   - 进程树 RSS：yaet 主进程约 172 MB + WebKitWebProcess 约 323 MB + WebKitNetworkProcess 约 47 MB（debug 构建、Xvfb 软件渲染，含本地 shell）
@@ -59,10 +60,10 @@
 ## 仍需在真实环境完成的 Spike
 
 - [x] Linux WebKitGTK 基本启动 + xterm WebGL + 本地 PTY 往返（Xvfb 下已验证）
-- [ ] Windows WebView2 / macOS WKWebView 实测；三平台中文 IME、剪贴板、拖拽
-- [ ] noVNC / ironrdp-wasm 在 Tauri WebView 中的兼容性
-- [ ] Rust 后端 VNC(RFB) / RDP(IronRDP) 解码到前端 canvas 的原型与编码/性能评估（D6 退路阈值）
-- [ ] 三平台打包实测：NSIS / AppImage+deb / dmg+zip；`tauri-plugin-updater` 签名流程
+- [ ] Windows WebView2 / macOS WKWebView 真机实测；中文 IME、剪贴板、拖拽
+- [x] noVNC / ironrdp-wasm 在 Tauri WebView 中的兼容性（真实 WebView 首帧/内存/CPU，见 `m6-benchmark.md`）
+- [x] Rust 后端 VNC(RFB) / RDP(IronRDP) 解码评估：决定采用 D6 退路（代理在 Rust，解码渲染在 WebView），例外已记录
+- [x] 四平台打包与 `tauri-plugin-updater` 签名流程：release workflow 覆盖 Linux x86_64/arm64、Windows x64 NSIS、macOS arm64 app+dmg，tag `yaet2-v8.3.0` 验证中
 - [ ] v1 性能基线复测（干净环境）并填入方案 §1.2
 
 ## v1 基线（初步，待干净环境复测）

@@ -1,6 +1,6 @@
 # YAET v2 架构
 
-> 状态：描述当前代码（2026-12-30，最新 `1a111ea`），不是目标态。
+> 状态：描述当前代码（2026-12-31，最新 `c4da8c9`），不是目标态。
 > 目标态见 `tauri-v2-rewrite-plan.md`；v1 对照见 `AI-Integration.md`（v1 仓库）与本文 §4。
 
 ## 1. 一句话模型
@@ -29,11 +29,13 @@ flowchart TB
             AIChat["yaet-surfaces/ai_chat.rs<br/>chat loop · ACP prompt bridge"]
         end
         subgraph Tauri["src-tauri · thin adapter"]
-            Cmds["lib.rs · 52 commands<br/>ai_commands.rs · 8 commands"]
+            Cmds["lib.rs · Tauri commands<br/>+ cloud/backup/desktop commands"]
             AI["ai_commands.rs · thin adapter<br/>provider settings · approval · events"]
             AuditWrap["audit.rs · run_command / run_infallible<br/>every command → run_human (ingress→result)"]
             Bridge2["approval_bridge.rs<br/>TauriApprovalChannel (policy.approval-*)"]
             ProxyAdapters["vnc.rs · rdp.rs · thin adapters<br/>EventSink → Tauri emit"]
+            Desktop["desktop.rs · M7<br/>tray · dev-only menu · shortcut · notify · updater"]
+            CloudCmds["cloud.rs · backup bridge<br/>native picker · cloud/backup commands"]
         end
     end
 
@@ -53,6 +55,7 @@ flowchart TB
         Tunnels["tunnels.rs<br/>start/stop · supervisor · approvals (TunnelSinks)"]
         Pty["pty.rs<br/>local/ssh/telnet/serial · recording · metrics"]
         ProxyCore["vnc.rs · rdp.rs<br/>WS ↔ RFB / RDCleanPath proxies (EventSink)"]
+        Cloud["cloud.rs · backup.rs<br/>git sync · encrypted backup archive"]
     end
 
     subgraph Tools["crates/yaet-tools · 21 shared agent tools"]
@@ -71,6 +74,8 @@ flowchart TB
     PluginUI --> Bridge
     Bridge -->|"invoke / Channel / emit"| Cmds
     Bridge -->|"ai_* commands"| AI
+    Bridge -->|"cloud / backup / desktop"| CloudCmds
+    Desktop --> Cmds
     Cmds --> AuditWrap
     AI --> AuditWrap
     AuditWrap --> RunHuman
@@ -159,7 +164,7 @@ flowchart BT
     session --> ops
 ```
 
-没有 `yaet-plugin` crate；v2 还没有插件运行时（parity-matrix 标 ⛔）。
+没有 `yaet-plugin` crate；v2 还没有插件运行时（parity-matrix 标 ⛔，计划在 M8）。
 
 ## 4. 与 v1 的架构对照
 
@@ -192,11 +197,13 @@ flowchart BT
 
 **仍存偏差**：
 
-1. **RDP/VNC 采用 D6 退路**：Rust 只做代理，解码渲染仍在 WebView（ironrdp-wasm / noVNC）；例外已记录，WebView 内的渲染/内存基准尚未做。
-2. **RDP/VNC 的 D6 退路已用基准验证**：`front/e2e/specs/remote-desktop-bench.e2e.ts` 在真实 WebView 测得 noVNC/ironrdp-wasm 首帧 ~0.5 s、5 分钟 RSS 不变、空闲 CPU ≈0.3%；维持前端解码，见 `docs/m6-benchmark.md`。
-3. **插件运行时未实现**（M7/M8）：外部插件（sidecar/WASM）仍是计划项。
+1. **RDP/VNC 采用 D6 退路**：Rust 只做代理，解码渲染仍在 WebView（ironrdp-wasm / noVNC）；例外已记录，`remote-desktop-bench.e2e.ts` 测得首帧 ~0.5 s、5 分钟 RSS 不变、空闲 CPU ≈0.3%，维持前端解码（见 `docs/m6-benchmark.md`）。
+2. **插件运行时/SDK 未实现**（M8）：外部插件（sidecar/WASM）仍是计划项。
+3. **WinRM 交互终端桥未接**（M5 缺口）：当前只有 WSMan 命令执行工具。
+4. **AI chat 工具集较小**：只有 21 个共享工具，v1 chat 暴露 36 个。
 
 ## 6. 下一步
 
-1. 真实 WebView 的 noVNC vs Rust 解码对比基准（首帧、输入往返、5 分钟内存/CPU、编码组合），据此决定是否结束 D6 退路。
-2. 插件运行时（sidecar JSON-RPC + iframe 前端）与 M7/M8 其余项。
+1. 验证 `yaet2-v8.3.0` 四平台 release 产物与自动更新。
+2. M8：插件运行时（sidecar JSON-RPC + iframe 前端）/ 插件 SDK、跨平台 e2e CI、release 构建性能复测。
+3. 补齐非阻塞缺口：WinRM 交互终端、VNC/RDP 输入往返/多编码对比基准、AI chat 工具集与多会话 e2e。

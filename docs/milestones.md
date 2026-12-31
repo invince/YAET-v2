@@ -1,0 +1,117 @@
+# YAET v2 里程碑进度
+
+> 更新时间：2026-12-31。对照 `docs/tauri-v2-rewrite-plan.md` §6。
+> 图例：`[x]` 已完成；`[~]` 部分完成 / 有明确缺口；`[ ]` 未开始。
+
+## M0 — 骨架、Angular 桥接与兼容性 Spike
+
+- [x] Cargo workspace + `yaet-core` / `yaet-connectors` / `src-tauri` 骨架
+- [x] D5 配置目录语义（`~/.yaet-v2` / `-debug` / e2e / `YAET_HOME`）
+- [x] Tauri 2 窗口、PTY 命令、base64 Channel 流、capability
+- [x] Angular 22 前端 + `tauri-bridge.ts`（`window.yaet` + `window.electronAPI` 兼容层）
+- [x] 本地 PTY + xterm WebGL（Xvfb 下真实启动、输入回显验证）
+- [x] Linux WebKitGTK / noVNC / ironrdp-wasm 在 Tauri WebView 的兼容性验证
+- [x] 三平台 CI check + Ubuntu bundle-probe（deb）
+- [x] `tauri-plugin-updater` 签名与发布流程（4 平台 release workflow）
+- [ ] Windows WebView2 / macOS WKWebView 真机手动验证（中文 IME、剪贴板、拖拽）
+- [ ] 干净环境复测 v1 性能基线并填入计划 §1.2
+
+## M1 — 核心存储、密文、密钥环、v1 导入
+
+- [x] `ConfigStore` 原子写 + `.bak` 轮转 + 损坏回退
+- [x] profiles / secrets / proxies / tunnels 模型（保留未知字段）
+- [x] `known_hosts` 解析、指纹、randomart、校验、导入
+- [x] tunnel 规则校验（loopback 限制、公网绑定审批）
+- [x] `yaet-cipher` v0/v1/v2 + rewrap + 错误码；JS/Rust golden vectors
+- [x] `yaet-keyring` production 复用 v1 身份，dev/e2e 隔离，0600 文件回退
+- [x] `import_v1` 白名单迁移 + `yaet-import-v1` CLI + fixtures
+- [x] M7 中的 GUI 迁移向导（preview / confirm / result）
+
+## M2 — 执行生命周期、策略、审计、Agent 工具
+
+- [x] `yaet-exec` 统一 `run_tool` / `run_human` 生命周期
+- [x] `yaet-policy` 规则、匹配器、grants、approval queue、policy config（deny 地板）
+- [x] `yaet-audit` JSONL、脱敏、截断、保留期（allow 3 行 / deny 2 行 / 未知工具 2 行）
+- [x] agent 接口 profile-only 凭据守卫（`MANUAL_CREDENTIALS_FORBIDDEN`）
+- [x] 21 个共享 agent 工具 + policy verbs 对齐
+- [x] 边界守卫测试 `crates/yaet-exec/tests/boundary_tests.rs`
+- [x] Tauri 命令统一经 `audit.rs::run_command` 审计包装
+- [ ] 从 v1 `*.spec.js` 逐条翻译剩余安全回归测试（目前以 Rust 等价测试覆盖主语义）
+
+## M3 — SSH 连接器闭环
+
+- [x] SSH 终端 PTY、host-key 校验 / trustOnce / known_hosts pin
+- [x] 代理（HTTP/SOCKS4/SOCKS5）、jumper/bastion、initPath/initCmd
+- [x] SSH exec / sudo agent 工具
+- [x] SFTP / SCP 文件浏览器（含 zip 上传下载）
+- [x] 端口转发 -L / -R（公网绑定审批）/ -D SOCKS5 + 隧道管理 + 重连
+- [x] 连接池 / 重试、会话录制（asciinema v2）+ 回放
+- [x] Docker sshd 集成测试（`ssh_integration` 10、`remote_integration` 5）
+- [ ] SSH 指标 UI 自动化测试（目前手工 smoke）
+
+## M4 — Headless surfaces 与 AI
+
+- [x] 单一 `yaet2` 二进制承载 GUI / CLI / MCP / ACP
+- [x] MCP stdio（21 工具、resources/prompts、错误码、不夹带日志）
+- [x] ACP server（initialize / session / prompt / tools / model）
+- [x] CLI 子命令（mcp / acp / doctor / masterkey / known-hosts / profiles / replay / cloud）
+- [x] AI provider 客户端（OpenAI compatible、SSE、重试、取消、超时）
+- [x] AI chat loop 移入 `yaet-surfaces/ai_chat.rs` + GUI 工具审批桥
+- [x] 补齐 `session_*`、`exec_detach` / `exec_read(pid)` / `exec_kill`
+- [ ] AI chat 内置工具数只有 21 个共享工具（v1 chat 暴露 36 个，含 profile/file/session helper）
+- [ ] `chatSessionId` / `crossSessionAccess` / `useContext` / `activeTabId` 仅接收未生效
+- [ ] AI 多会话历史 / ACP-in-app 无端到端测试
+- [ ] CLI `cloud upload` 有意未提供（GUI 上传），按设计保持
+
+## M5 — 其他连接器与文件浏览器
+
+- [x] Telnet（协商、NAWS、TTYPE、登录、代理、录制）
+- [x] 串口（端口枚举、波特率/数据位/停止位/校验/流控、会话）
+- [x] FTP / FTPS 文件浏览器 + 10 个工具 + Docker ProFTPD 集成测试
+- [x] SMB/Samba 文件浏览器 + 10 个工具 + Docker Samba 集成测试
+- [~] WinRM：WSMan/NTLM 命令执行工具 + profile 解析已落地；交互式终端桥未接（无 Windows WinRM 集成环境）
+- [ ] 插件提供的连接器（WebDAV / S3 / SPICE 示例）——依赖插件运行时
+
+## M6 — 远程桌面（RDP / VNC）
+
+- [x] VNC WebSocket↔TCP 代理 + noVNC 前端（画质、缩放、剪贴板、键鼠）
+- [x] RDP RDCleanPath 代理（TLS 1.2 + TOFU 指纹）+ ironrdp-wasm 前端
+- [x] Docker x11vnc / xrdp 集成测试（`vnc_integration`、`rdp_integration`）
+- [x] 代理层基准 + 真实 WebView 首帧 / 5 分钟 RSS/CPU 基准
+- [~] D6：保留前端解码退路例外（已记录于 plan / `m6-status.md` / `m6-benchmark.md`）
+- [ ] 输入往返延迟、多 VNC 编码组合、高变化画面帧率对比
+- [ ] Rust 后端 VNC/RDP 解码（目标态，当前明确豁免）
+
+## M7 — 云同步、系统集成、自动更新、迁移、发布
+
+- [x] Git 云同步（git CLI、askpass、plan/upload/download、备份、冲突决策）
+- [x] 设置备份归档导出/导入（zip、路径穿越防护、恢复备份目录）
+- [x] 系统托盘（Show/Hide/Quit、关闭到托盘）
+- [x] 应用菜单 + DevTools 仅 dev 构建启用；生产无菜单栏
+- [x] 全局快捷键（可选 `general.globalShortcut`）、系统通知 + webhook
+- [x] 自动更新（`tauri-plugin-updater`，启动检查 + 手动检查 + channel 设置 + 事件）
+- [x] v1→v2 迁移向导（设置页第 11 个 tab，preview/confirm/result）
+- [x] 4 平台发布矩阵：Linux x86_64、Linux aarch64、Windows x64 NSIS、macOS arm64 app/dmg
+- [x] 单仓库 release workflow（`yaet2-v*` tag、updater 产物、`.sig`、`latest.json`）
+- [x] 首次发布 tag `yaet2-v8.3.0`（签名密钥轮换为无密码新 key 并更新 repo secrets）
+- [ ] 发布产物实机验证：4 平台安装包、`.sig`、`latest.json`、自动更新检查
+- [ ] macOS 代码签名 / 公证；Windows WebView2 运行时检测与静默安装
+- [ ] 安装包体积/启动/内存等 Release 实测记录
+
+## M8 — Beta 发布、全平台回归、插件 SDK、性能复测
+
+- [ ] Beta 发布流程与渠道切换（prerelease tag 规则已预留）
+- [ ] 全平台 e2e 回归（当前 e2e 仅 Linux 本地跑过；CI 无 e2e job）
+- [ ] 插件运行时（sidecar JSON-RPC + iframe 前端）与 v2 插件 SDK
+- [ ] 10 个 v1 bundled 插件迁入 v2 架构
+- [ ] 性能复测（release 构建、真实桌面，同机 v1 vs v2 基线对比）
+- [ ] 性能基准脚本进入 CI/发布检查
+- [ ] 安全回归测试补齐；文档定稿；v1 进入维护模式
+
+## 当前结论
+
+- **M0–M4 基本完成**；M0 仍缺 Windows/macOS 真机手测与干净环境基线。
+- **M5 基本完成**，缺口是 WinRM 交互终端桥与插件连接器。
+- **M6 完成并记录 D6 退路例外**，剩余的是非阻塞的对比基准。
+- **M7 代码与发布流水线完成**，正在收尾首次 `yaet2-v8.3.0` 发布与产物验证，缺 macOS 公证 / Windows WebView2 检测。
+- **M8 尚未开始**：插件运行时/SDK、多平台 e2e、性能复测是最大块工作。

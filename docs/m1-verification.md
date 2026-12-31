@@ -29,6 +29,9 @@
     on `.keyring.json`/`known_hosts`, skips `plugins/`.
   - `yaet-import-v1` CLI (`--from`, `--to`, `--env`, default paths from
     `YAET_HOME`).
+- GUI migration wizard (M7): Settings → Import from v1 (`v1-import` component)
+  shows a read-only preview, runs the import and reloads stores; backed by
+  audited `v1_import_preview` / `v1_import_run` Tauri commands.
 
 ## Fixtures
 

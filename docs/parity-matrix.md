@@ -1,9 +1,8 @@
 # YAET v1 → v2 Parity Matrix
 
-Status: 2026-12-30, against `420a0c5` (M4: unified `yaet2` entry, approval bridge, scp_rename v1
-aliases) + local uncommitted changes closing the P0/P1 stubs (`exec_detach`/`exec_read`/`exec_kill`
-and `session_*`), renaming the binary to `yaet2`, and M5 Telnet parity. Companion to
-`docs/tauri-v2-rewrite-plan.md`.
+Status: 2026-12-31, against `c4da8c9` (M7 implemented: cloud sync/backup, tray/menu/shortcuts,
+notifications, auto-update, v1 migration wizard, 4-platform release workflow, tag `yaet2-v8.3.0`).
+Companion to `docs/tauri-v2-rewrite-plan.md`; per-milestone checklist in `docs/milestones.md`.
 
 ## Legend
 
@@ -61,9 +60,9 @@ surface (21 shared tools, `yaet-surfaces` CLI); **Test** = automated coverage in
 | WinRM terminal | `yaet-connectors/winrm.rs` (winrm-rs 1.1.2, WSMan/NTLM command exec) + profile resolver | v1 UI copied; no interactive PTY bridge wired | `winrm_execute` tool (PowerShell over WSMan) | tool schema/policy tests pass; compile-only (no Windows WinRM integration harness in v2) | 🟠 command-exec + profile/tool parity landed; interactive terminal PTY bridge not wired (v1 WinRM was Windows-only local-PowerShell Enter-PSSession; WSMan is request/response) |
 | FTP file explorer | `yaet-connectors/ftp.rs` (suppaftp tokio, FTPS explicit) | `session.fe.ftp.register` + file explorer bridge/UI wired | `ftp_*` tools (10) | connector + tools compile; Docker `ftp_integration` (real ProFTPD) | ✅ basic parity (list/read/write/delete/rename/copy/move/mkdir/search/download); per-op connection model |
 | SMB/Samba file explorer | `yaet-connectors/smb.rs` (pure-Rust `smb2`) | `session.fe.samba.register` + file explorer bridge/UI wired | `samba_*` tools (10) | connector/tools compile; Docker `samba_integration` (real Samba) | ✅ basic parity (list/read/write/delete/rename/copy/move/mkdir/search/download); per-op connection model |
-| VNC remote desktop | `src-tauri/vnc.rs` WS proxy (Rust) | v1 UI copied, noVNC in renderer | — | — | 🟠 proxy landed; decoding/rendering still frontend (v1 approach, not D6) |
-| RDP remote desktop | `src-tauri/rdp.rs` RDCleanPath proxy (Rust, TLS + TOFU pins) | v1 UI copied, `ironrdp-wasm` in renderer | — | `rdp.rs` DER unit tests (3) | 🟠 proxy landed; decoding/rendering still frontend (v1 approach, not D6) |
-| Plugin-provided connectors/desktops (WebDAV/S3/SPICE examples) | — | plugin UI code present | — | — | ⛔ plugin runtime missing |
+| VNC remote desktop | `yaet-ops/vnc.rs` WS proxy (Rust) | v1 UI copied, noVNC in renderer | — | `vnc_integration` (Docker x11vnc), `vnc_benchmark`, WebView bench | 🟡 D6 fallback recorded: Rust proxy + WebView decode; input round-trip / encoding matrix bench missing |
+| RDP remote desktop | `yaet-ops/rdp.rs` RDCleanPath proxy (Rust, TLS + TOFU pins) | v1 UI copied, `ironrdp-wasm` in renderer | — | `rdp_integration` (Docker xrdp: X.224+TLS+TOFU), DER unit tests, WebView bench | 🟡 D6 fallback recorded: Rust proxy + WebView decode; sustained high-refresh / input latency bench missing |
+| Plugin-provided connectors/desktops (WebDAV/S3/SPICE examples) | — | plugin UI code present | — | — | ⛔ plugin runtime/SDK missing (M8) |
 
 ## 4. Protocol surfaces (headless)
 
@@ -95,11 +94,11 @@ surface (21 shared tools, `yaet-surfaces` CLI); **Test** = automated coverage in
 |---|---|---|---|---|---|
 | Cloud sync via git repo | `yaet-ops/cloud.rs` (git CLI, askpass, plan/upload/download, force-local/remote, backups) | cloud menu (upload/download + E2 decision dialog) via bridge | `yaet cloud status|plan|download|setup` | `yaet-ops` cloud tests (bare repo roundtrip), CLI smoke | ✅ |
 | Config backup archive export/import | `yaet-ops/backup.rs` (zip of encrypted stores, traversal guard, restore backup dir) | cloud menu backup/restore via native picker | `setting.backup`/`setting.backup.restore` channels | `yaet-ops` backup tests (roundtrip, traversal skip) | ✅ |
-| Plugin system (manifest hash, iframe RPC, host isolation, lazy/idle reap, 10 bundled plugins) | — | plugin UI code copied, no backend | — | — | ⛔ (no Rust plugin runtime) |
+| Plugin system (manifest hash, iframe RPC, host isolation, lazy/idle reap, 10 bundled plugins) | — | plugin UI code copied, no backend | — | — | ⛔ (no Rust plugin runtime; M8) |
 | Tray / app menu / global shortcuts / notifications | `src-tauri/desktop.rs`（托盘 + 关闭到托盘、可选 `general.globalShortcut` 全局快捷键、`terminal.notify` OS 通知 + 按设置的 webhook；应用菜单与 DevTools 仅 dev 构建启用）、插件 `notification/global-shortcut/dialog/process` | 托盘 Show/Hide/Quit；dev 菜单 Quit/Reload/DevTools/Check updates（prod 无菜单） | `desktop.*` 命令 + `terminal.notify`（已审计） | smoke e2e（启动）、单测 webhook/设置解析 | ✅ |
-| Auto-update | `tauri-plugin-updater` + `desktop::check_for_updates`（读 `settings.general.updateChannel/autoUpdate`，启动自动检查 + 手动 `check-for-updates`，事件 `updater://update-available`） | 设置页 Check for Updates 按钮（桥接 `check-for-updates`） | `check_for_updates` 命令（已审计） | 未配置签名密钥时返回明确错误；待签名发布流程验证 | 🟡 代码接通，发布签名/安装待 M7 打包 |
-| Packaging & release (AppImage/deb/NSIS/dmg, signing, CI release) | — | — | — | — | ⛔ no release build yet (`target/release` empty) |
-| v1 → v2 migration wizard | `v1_import` CLI | — | `yaet-import-v1` | fixture tests | 🟠 CLI done, GUI wizard pending |
+| Auto-update | `tauri-plugin-updater` + `desktop::check_for_updates`（读 `settings.general.updateChannel/autoUpdate`，启动自动检查 + 手动 `check-for-updates`，事件 `updater://update-available`） | 设置页 Check for Updates 按钮（桥接 `check-for-updates`） | `check_for_updates` 命令（已审计） | 未配置签名密钥时返回明确错误；release workflow 注入 pubkey 并签名 `.sig`/`latest.json`；待 `yaet2-v8.3.0` 产物实机验证 | 🟡 代码与发布签名接通，安装更新待实机验证 |
+| Packaging & release (AppImage/deb/NSIS/dmg×arm64, updater signing, CI release) | `.github/workflows/release.yml`（4 平台矩阵：Linux x86_64/arm64 AppImage+deb、Windows x64 NSIS、macOS arm64 app+dmg） | — | `yaet2-v*` tag → GitHub Release + `latest.json` | 首次发布 tag `yaet2-v8.3.0` 构建/验证中；macOS 公证、Windows WebView2 检测未做 | 🟡 release pipeline landed; first release verification in progress |
+| v1 → v2 migration wizard | `yaet-core/v1_import.rs` (`preview_v1*` + `import_v1*`) | Settings → Import from v1 (`v1-import` component: preview/confirm/result/reload) via audited `v1_import_preview`/`v1_import_run` | CLI import surface | `core/tests/v1_import*.rs`, front spec | ✅ |
 | Tabs, split-screen, in-terminal search, command palette, themes, profile groups/tags/tree view | — | Angular front ported from v1 | — | front specs (551 pass) | 🟡 ported; not re-verified end-to-end in Tauri |
 | Custom commands / connections | profile model preserves unknown fields | v1 UI copied | — | — | 🟡 untested |
 
@@ -113,12 +112,13 @@ surface (21 shared tools, `yaet-surfaces` CLI); **Test** = automated coverage in
   >64 KiB truncation); run with `--test-threads=1`.
 - Frontend (Angular/Vitest-Karma specs): **551 passed**.
 - Cipher cross-language golden fixtures verified from JS and Rust.
-- Missing: tauri-driver e2e, per-plugin security-semantics regression tests translated from v1 `*.spec.js`, performance benchmark suite.
+- E2E (Linux + Xvfb): `smoke`, `local-terminal`, `masterkey`, `ssh`, `remote-desktop-bench` specs exist; not yet in CI or on Windows/macOS.
+- Missing: cross-platform e2e CI, remaining v1 `*.spec.js` security-semantics regression tests, automated performance benchmark suite.
 
 ## 8. Priority rollout implied by this matrix
 
 1. **Finish M4**: unify entry (`yaet2 mcp|acp`), wire the approval bridge (`policy.approval-pending` + resolution channels), fix `scp_rename` args. *(done in issue #11 worktree changes; keep validating with real GUI smoke.)*
 2. **Close P0/P1 stubs** (`session_*`, `exec_detach/kill`, `exec_read(pid)`) — done (`yaet-tools/detached.rs`, `yaet-tools/sessions.rs`).
-3. **M5 connector parity**: ~~telnet~~ (done), ~~serial~~ (done), ~~FTP~~ (done), ~~SMB/Samba~~ (done), WinRM basic connector/resolver landed (interactive PTY bridge still scoped). Next: VNC/RDP (M6).
-4. **Runtime survival features**: cloud sync, backup archive, plugin runtime, tray/notifications, auto-update, packaging (M7).
-5. **Security parity tests** from v1 `*.spec.js` (policy bypass, unhandled connector errors, session registry) + benchmark suite (M6/M8).
+3. **M5 connector parity**: ~~telnet~~ (done), ~~serial~~ (done), ~~FTP~~ (done), ~~SMB/Samba~~ (done), WinRM command exec landed (interactive PTY bridge still missing); VNC/RDP (M6) done with D6 fallback exception.
+4. **M7 runtime survival features**: ~~cloud sync~~, ~~backup archive~~, ~~tray/notifications/shortcuts~~, ~~auto-update~~, ~~v1 migration wizard~~, ~~packaging/release workflow~~ (all done); plugin runtime deferred to M8.
+5. **M8**: plugin runtime/SDK, cross-platform e2e CI, remaining security parity tests from v1 `*.spec.js`, release-build performance re-test.
