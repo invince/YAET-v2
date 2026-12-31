@@ -2,7 +2,9 @@
 
 # YAET2 (Yet Another Endpoint Toolkit) Linux installer
 # Installs latest AppImage release, desktop entry, and yaet2 CLI symlink.
-# Usage: install.sh [tag]   (no tag = newest published release, including betas)
+# Usage: install.sh [--beta]
+#   (no flag) install the newest stable release (prereleases are skipped)
+#   --beta    install the newest beta/prerelease (falls back to stable if none)
 
 set -euo pipefail
 
@@ -16,8 +18,6 @@ GREEN='\033[0;32m'
 BLUE='\033[0;34m'
 NC='\033[0m'
 
-echo -e "${BLUE}Starting installation of ${APP_NAME}...${NC}"
-
 if ! command -v curl &> /dev/null; then
   echo -e "${RED}Error: curl is not installed. Please install it and try again.${NC}"
   exit 1
@@ -27,35 +27,62 @@ mkdir -p "$HOME/.local/bin"
 mkdir -p "$HOME/.local/share/applications"
 mkdir -p "$HOME/.local/share/icons"
 
-echo "Fetching release information from GitHub..."
-REQUESTED_TAG="${1:-}"
+CHANNEL="stable"
+for arg in "$@"; do
+  case "$arg" in
+    --beta) CHANNEL="beta" ;;
+    -h|--help)
+      echo "Usage: install.sh [--beta]"
+      echo "  --beta   install the newest beta (prerelease); default installs the newest stable release"
+      exit 0
+      ;;
+    *)
+      echo -e "${RED}Error: unknown argument: ${arg}${NC}"
+      echo "Usage: install.sh [--beta]"
+      exit 1
+      ;;
+  esac
+done
 
-if [ -n "$REQUESTED_TAG" ]; then
-  RELEASE_JSON=$(curl -fsSL "https://api.github.com/repos/${REPO}/releases/tags/${REQUESTED_TAG}") || true
-else
-  # /releases/latest skips prereleases, so beta-only repos 404 there.
-  # List releases and take the newest published (non-draft) entry instead.
-  LIST_JSON=$(curl -fsSL "https://api.github.com/repos/${REPO}/releases?per_page=20") || true
-  if command -v python3 >/dev/null 2>&1; then
-    TAG=$(printf '%s' "$LIST_JSON" | python3 -c 'import json,sys
+echo -e "${BLUE}Starting installation of ${APP_NAME}...${NC}"
+echo "Fetching release information from GitHub (${CHANNEL} channel)..."
+# /releases/latest skips prereleases, so list releases and filter locally.
+LIST_JSON=$(curl -fsSL "https://api.github.com/repos/${REPO}/releases?per_page=20") || true
+
+if command -v python3 >/dev/null 2>&1; then
+  TAG=$(printf '%s' "$LIST_JSON" | python3 -c '
+import json, sys
+channel = sys.argv[1]
 releases = [r for r in json.load(sys.stdin) if not r.get("draft")]
-print(releases[0]["tag_name"] if releases else "")')
-  elif command -v jq >/dev/null 2>&1; then
+stable = [r for r in releases if not r.get("prerelease")]
+beta = [r for r in releases if r.get("prerelease")]
+pool = (beta or releases) if channel == "beta" else stable
+print(pool[0]["tag_name"] if pool else "")
+' "$CHANNEL")
+elif command -v jq >/dev/null 2>&1; then
+  if [ "$CHANNEL" = "beta" ]; then
     TAG=$(printf '%s' "$LIST_JSON" | jq -r '[.[] | select(.draft|not)][0].tag_name // empty')
   else
-    echo -e "${RED}Error: python3 or jq is required to read the release list.${NC}"
-    exit 1
+    TAG=$(printf '%s' "$LIST_JSON" | jq -r '[.[] | select((.draft|not) and (.prerelease|not))][0].tag_name // empty')
   fi
-  if [ -z "$TAG" ]; then
-    echo -e "${RED}Error: No releases found for ${REPO}.${NC}"
-    echo -e "Check: https://github.com/${REPO}/releases"
-    exit 1
-  fi
-  RELEASE_JSON=$(curl -fsSL "https://api.github.com/repos/${REPO}/releases/tags/${TAG}") || true
+else
+  echo -e "${RED}Error: python3 or jq is required to read the release list.${NC}"
+  exit 1
 fi
 
+if [ -z "$TAG" ]; then
+  echo -e "${RED}Error: no ${CHANNEL} release found for ${REPO}.${NC}"
+  if [ "$CHANNEL" = "stable" ]; then
+    echo -e "Only prereleases are published so far — re-run with: install.sh --beta"
+  fi
+  echo -e "Check: https://github.com/${REPO}/releases"
+  exit 1
+fi
+
+RELEASE_JSON=$(curl -fsSL "https://api.github.com/repos/${REPO}/releases/tags/${TAG}") || true
+
 if echo "$RELEASE_JSON" | grep -q '"message":[[:space:]]*"Not Found"'; then
-  echo -e "${RED}Error: Release ${REQUESTED_TAG} not found for ${REPO}.${NC}"
+  echo -e "${RED}Error: release ${TAG} not found for ${REPO}.${NC}"
   echo -e "Check: https://github.com/${REPO}/releases"
   exit 1
 fi
@@ -79,10 +106,15 @@ if [ -z "$LATEST_RELEASE_URL" ] || [[ "$LATEST_RELEASE_URL" == *"null"* ]]; then
 fi
 
 DOWNLOAD_PATH="$HOME/.local/bin/${APP_NAME}.AppImage"
+TMP_PATH="${DOWNLOAD_PATH}.tmp.$$"
+trap 'rm -f "$TMP_PATH"' EXIT
 
 echo -e "${BLUE}Downloading ${TAG} AppImage: ${LATEST_RELEASE_URL}${NC}"
-curl -fL "$LATEST_RELEASE_URL" -o "$DOWNLOAD_PATH"
-chmod +x "$DOWNLOAD_PATH"
+# Download to a temp file and rename: writing the live AppImage in place fails
+# with "Text file busy" while the app (or its MCP server) is running.
+curl -fL "$LATEST_RELEASE_URL" -o "$TMP_PATH"
+chmod +x "$TMP_PATH"
+mv -f "$TMP_PATH" "$DOWNLOAD_PATH"
 
 echo "Downloading icon..."
 curl -fsSL "$ICON_URL" -o "$HOME/.local/share/icons/${BINARY_NAME}.png" || true

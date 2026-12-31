@@ -58,6 +58,18 @@ curl -sSL https://raw.githubusercontent.com/invince/YAET-v2/main/scripts/install
 irm https://raw.githubusercontent.com/invince/YAET-v2/main/scripts/install.ps1 | iex
 ```
 
+Both installers default to the newest **stable** release; add `--beta` (`-Beta` on
+Windows, or `YAET2_CHANNEL=beta` for the `iex` one-liner) to install the newest
+beta/prerelease:
+
+```bash
+curl -sSL https://raw.githubusercontent.com/invince/YAET-v2/main/scripts/install.sh | bash -s -- --beta
+```
+
+```powershell
+$env:YAET2_CHANNEL = 'beta'; irm https://raw.githubusercontent.com/invince/YAET-v2/main/scripts/install.ps1 | iex
+```
+
 > Linux note: the installer sets `WEBKIT_DISABLE_DMABUF_RENDERER=1` in the generated desktop entry to avoid black windows on some Linux/NVIDIA WebKitGTK setups.
 
 ## Key Features

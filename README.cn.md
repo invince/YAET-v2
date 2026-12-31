@@ -58,6 +58,16 @@ curl -sSL https://raw.githubusercontent.com/invince/YAET-v2/main/scripts/install
 irm https://raw.githubusercontent.com/invince/YAET-v2/main/scripts/install.ps1 | iex
 ```
 
+两个脚本默认安装最新的**正式版**；加 `--beta`（Windows 上是 `-Beta`，用 `iex` 一行命令时设环境变量 `YAET2_CHANNEL=beta`）安装最新 beta/prerelease：
+
+```bash
+curl -sSL https://raw.githubusercontent.com/invince/YAET-v2/main/scripts/install.sh | bash -s -- --beta
+```
+
+```powershell
+$env:YAET2_CHANNEL = 'beta'; irm https://raw.githubusercontent.com/invince/YAET-v2/main/scripts/install.ps1 | iex
+```
+
 > Linux 说明：安装脚本会在生成的 desktop entry 中默认设置 `WEBKIT_DISABLE_DMABUF_RENDERER=1`，以避免部分 Linux/NVIDIA WebKitGTK 环境下窗口全黑。
 
 ## 主要功能
