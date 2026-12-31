@@ -69,3 +69,17 @@ Configuration directories follow plan decision D5:
 | e2e (`YAET_ENV=e2e`) | `$YAET_HOME/.yaet-v2` |
 
 `YAET_HOME` overrides the base directory everywhere.
+
+## Releases
+
+Releases are published from this repository (single repo: source tags + binaries).
+Tag convention: `yaet2-v<semver>` (e.g. `yaet2-v0.1.0`, `yaet2-v0.1.0-beta.1`).
+The updater endpoint is `https://github.com/invince/YAET-v2/releases/latest/download/latest.json`.
+
+Release workflow secrets (`.github/workflows/release.yml`):
+`TAURI_SIGNING_PRIVATE_KEY`, `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` (optional),
+`TAURI_SIGNING_PUBKEY` (matching public key, injected into `tauri.conf.json` at build time).
+Generate the key pair once with `npx tauri signer generate`.
+
+Note: update checks are unauthenticated, so the repository must be public for
+the updater to download `latest.json` and artifacts.
