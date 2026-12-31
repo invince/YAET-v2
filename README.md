@@ -74,9 +74,9 @@ Configuration directories follow plan decision D5:
 
 | Environment | Directory |
 |---|---|
-| production | `~/.yaet-v2` |
-| development (debug build / `YAET_ENV=development`) | `~/.yaet-v2-debug` |
-| e2e (`YAET_ENV=e2e`) | `$YAET_HOME/.yaet-v2` |
+| production | `~/.yaet2` |
+| development (debug build / `YAET_ENV=development`) | `~/.yaet2-debug` |
+| e2e (`YAET_ENV=e2e`) | `$YAET_HOME/.yaet2` |
 
 `YAET_HOME` overrides the base directory everywhere.
 

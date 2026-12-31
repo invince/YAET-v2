@@ -6,7 +6,7 @@
 ## M0 — 骨架、Angular 桥接与兼容性 Spike
 
 - [x] Cargo workspace + `yaet-core` / `yaet-connectors` / `src-tauri` 骨架
-- [x] D5 配置目录语义（`~/.yaet-v2` / `-debug` / e2e / `YAET_HOME`）
+- [x] D5 配置目录语义（`~/.yaet2` / `-debug` / e2e / `YAET_HOME`）
 - [x] Tauri 2 窗口、PTY 命令、base64 Channel 流、capability
 - [x] Angular 22 前端 + `tauri-bridge.ts`（`window.yaet` + `window.electronAPI` 兼容层）
 - [x] 本地 PTY + xterm WebGL（Xvfb 下真实启动、输入回显验证）

@@ -10,7 +10,7 @@ fn production_uses_yaet_v2() {
     let base = Path::new("/tmp/base");
     assert_eq!(
         resolve_config_dir(base, YaetEnv::Production),
-        PathBuf::from("/tmp/base/.yaet-v2")
+        PathBuf::from("/tmp/base/.yaet2")
     );
 }
 
@@ -19,7 +19,7 @@ fn development_is_isolated_from_production() {
     let base = Path::new("/tmp/base");
     let dev = resolve_config_dir(base, YaetEnv::Development);
     let prod = resolve_config_dir(base, YaetEnv::Production);
-    assert_eq!(dev, PathBuf::from("/tmp/base/.yaet-v2-debug"));
+    assert_eq!(dev, PathBuf::from("/tmp/base/.yaet2-debug"));
     assert_ne!(dev, prod);
 }
 
@@ -28,7 +28,7 @@ fn e2e_uses_yaet_v2_under_home() {
     let base = Path::new("/tmp/e2e");
     assert_eq!(
         resolve_config_dir(base, YaetEnv::E2e),
-        PathBuf::from("/tmp/e2e/.yaet-v2")
+        PathBuf::from("/tmp/e2e/.yaet2")
     );
 }
 

@@ -51,7 +51,7 @@
 ```bash
 npm run test:cipher-js
 cargo test -p yaet-core -p yaet-cipher -p yaet-keyring -p yaet-connectors
-npm run dev        # dev uses ~/.yaet-v2-debug
+npm run dev        # dev uses ~/.yaet2-debug
 ./target/debug/yaet-import-v1 --help
 ```
 
@@ -61,6 +61,6 @@ npm run dev        # dev uses ~/.yaet-v2-debug
   `raw.name` and computing the default name from type/ports (v1's
   `defaultRuleName` behavior).
 - `.keyring.json` keys use the v1 `service\0account` string shape.
-- Dev imports from v1 `.yaet-debug` but stores under `.yaet-v2-debug` with the
+- Dev imports from v1 `.yaet-debug` but stores under `.yaet2-debug` with the
   v2 dev keyring identity, so it does not pick up the old v1 debug key; the
   production identity is the only one intentionally shared with v1.

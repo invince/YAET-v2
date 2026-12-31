@@ -27,7 +27,7 @@ fn cli_import_uses_yaet_home_and_reports_files() {
     assert!(stdout.contains("imported settings.json"));
     assert!(stdout.contains("imported .keyring.json"));
     assert_eq!(
-        fs::read_to_string(base.join(".yaet-v2/settings.json")).unwrap(),
+        fs::read_to_string(base.join(".yaet2/settings.json")).unwrap(),
         "{\"theme\":\"cli\"}"
     );
 }

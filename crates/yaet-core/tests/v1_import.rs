@@ -32,7 +32,7 @@ fn v1_dir_names_match_v1_and_v2_dirs_stay_separate() {
 fn missing_source_is_reported_not_created() {
     let temp = TempDir::new().unwrap();
     let from = temp.path().join(".yaet");
-    let to = temp.path().join(".yaet-v2");
+    let to = temp.path().join(".yaet2");
     let report = import_v1(&from, &to);
     assert!(!report.source_exists);
     assert!(report.items.is_empty());
@@ -43,7 +43,7 @@ fn missing_source_is_reported_not_created() {
 fn copies_allowlist_backs_up_target_and_leaves_source_untouched() {
     let temp = TempDir::new().unwrap();
     let from = temp.path().join(".yaet");
-    let to = temp.path().join(".yaet-v2");
+    let to = temp.path().join(".yaet2");
     fs::create_dir_all(&from).unwrap();
     fs::write(from.join(SETTINGS_JSON), "{\"theme\":\"old\"}").unwrap();
     fs::write(from.join(PROFILES_JSON), "v2:600000:opaque").unwrap();
@@ -92,7 +92,7 @@ fn copies_allowlist_backs_up_target_and_leaves_source_untouched() {
 fn corrupt_plaintext_is_rejected_without_overwriting_target() {
     let temp = TempDir::new().unwrap();
     let from = temp.path().join(".yaet");
-    let to = temp.path().join(".yaet-v2");
+    let to = temp.path().join(".yaet2");
     fs::create_dir_all(&from).unwrap();
     fs::create_dir_all(&to).unwrap();
     fs::write(from.join(POLICY_JSON), "{broken").unwrap();
@@ -111,7 +111,7 @@ fn corrupt_plaintext_is_rejected_without_overwriting_target() {
 fn private_files_get_0600_permissions() {
     let temp = TempDir::new().unwrap();
     let from = temp.path().join(".yaet");
-    let to = temp.path().join(".yaet-v2");
+    let to = temp.path().join(".yaet2");
     fs::create_dir_all(&from).unwrap();
     fs::write(from.join(KEYRING_JSON), "{\"svc\\u0000acct\":\"key\"}").unwrap();
     fs::write(
@@ -135,7 +135,7 @@ fn private_files_get_0600_permissions() {
 fn preview_reports_files_and_invalid_json_without_writing() {
     let temp = TempDir::new().unwrap();
     let from = temp.path().join(".yaet");
-    let to = temp.path().join(".yaet-v2");
+    let to = temp.path().join(".yaet2");
     fs::create_dir_all(&from).unwrap();
     fs::write(from.join(SETTINGS_JSON), "{not json").unwrap();
     fs::write(from.join(PROFILES_JSON), "v2:600000:opaque").unwrap();
@@ -158,7 +158,7 @@ fn preview_reports_files_and_invalid_json_without_writing() {
 #[test]
 fn preview_missing_source_is_empty() {
     let temp = TempDir::new().unwrap();
-    let preview = preview_v1(&temp.path().join(".yaet"), &temp.path().join(".yaet-v2"));
+    let preview = preview_v1(&temp.path().join(".yaet"), &temp.path().join(".yaet2"));
     assert!(!preview.source_exists);
     assert!(preview.items.is_empty());
     assert_eq!(preview.importable_count(), 0);

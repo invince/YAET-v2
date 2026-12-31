@@ -1,18 +1,18 @@
 //! Configuration directory resolution for YAET v2.
 //!
-//! D5 keeps the v1 JSON schema but moves the user directory to `.yaet-v2`:
+//! D5 keeps the v1 JSON schema but moves the user directory to `.yaet2`:
 //!
-//! - production: `~/.yaet-v2`
-//! - development: `~/.yaet-v2-debug` (isolated from production data)
-//! - e2e: `$YAET_HOME/.yaet-v2` (temp directory in tests)
+//! - production: `~/.yaet2`
+//! - development: `~/.yaet2-debug` (isolated from production data)
+//! - e2e: `$YAET_HOME/.yaet2` (temp directory in tests)
 //!
 //! `YAET_HOME` overrides the base directory in every environment.
 
 use std::path::{Path, PathBuf};
 
-pub const PROD_DIR: &str = ".yaet-v2";
-pub const DEV_DIR: &str = ".yaet-v2-debug";
-pub const E2E_DIR: &str = ".yaet-v2";
+pub const PROD_DIR: &str = ".yaet2";
+pub const DEV_DIR: &str = ".yaet2-debug";
+pub const E2E_DIR: &str = ".yaet2";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum YaetEnv {

@@ -58,7 +58,7 @@ fn snapshot(dir: &Path) -> BTreeMap<String, Vec<u8>> {
 fn real_v1_fixture_imports_and_decrypts() {
     let temp = TempDir::new().unwrap();
     let from = temp.path().join(".yaet");
-    let to = temp.path().join(".yaet-v2");
+    let to = temp.path().join(".yaet2");
     copy_tree(&fixture_dir(), &from);
     fs::create_dir_all(&to).unwrap();
     fs::write(to.join("settings.json"), "{\"theme\":\"previous\"}").unwrap();
@@ -209,7 +209,7 @@ fn real_v1_fixture_imports_and_decrypts() {
 fn corrupt_v1_plaintext_does_not_overwrite_target() {
     let temp = TempDir::new().unwrap();
     let from = temp.path().join(".yaet");
-    let to = temp.path().join(".yaet-v2");
+    let to = temp.path().join(".yaet2");
     copy_tree(&fixture_dir(), &from);
     fs::write(from.join("policy.json"), "{broken-json").unwrap();
     fs::create_dir_all(&to).unwrap();

@@ -9,7 +9,7 @@
 
 - `Cargo.toml` workspace：`crates/yaet-core`、`crates/yaet-connectors`、`src-tauri`
 - `yaet-core`：D5 配置目录语义
-  - production `~/.yaet-v2` / development `~/.yaet-v2-debug` / e2e `$YAET_HOME/.yaet-v2`，`YAET_HOME` 覆盖
+  - production `~/.yaet2` / development `~/.yaet2-debug` / e2e `$YAET_HOME/.yaet2`，`YAET_HOME` 覆盖
   - 单测覆盖默认值、dev 隔离、e2e、非法 `YAET_ENV` 回退
 - `yaet-connectors::local`：本地 PTY（`portable-pty` 0.9）
   - spawn 本地 shell、读/写、resize、kill
@@ -52,7 +52,7 @@
 - `cargo check -p yaet`：通过（无警告）
 - `npx tauri build --debug --bundles deb`：通过，产出 `YAET_0.1.0_arm64.deb`（41.54 MiB）（早期骨架版本；现版本 `8.3.0`）
 - 在 Xvfb 1280x800 软件渲染下真实启动 `target/debug/yaet`：
-  - 窗口标题 YAET v0.1.0（后续改为 YAET2），顶部 `linux (aarch64)`，configDir 为 `$YAET_HOME/.yaet-v2`
+  - 窗口标题 YAET v0.1.0（后续改为 YAET2），顶部 `linux (aarch64)`，configDir 为 `$YAET_HOME/.yaet2`
   - 本地 shell 自动连接（`status: connected`），WebGL renderer 可用
   - xdotool 输入 `echo hello-yaet-m0` 收到正确回显，界面显示 `echo 6.0 ms`
   - 进程树 RSS：yaet 主进程约 172 MB + WebKitWebProcess 约 323 MB + WebKitNetworkProcess 约 47 MB（debug 构建、Xvfb 软件渲染，含本地 shell）

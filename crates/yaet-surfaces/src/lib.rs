@@ -1,7 +1,7 @@
 //! Headless protocol surfaces sharing the Rust runtime: MCP, ACP and the CLI.
 //!
 //! Each surface dispatches tools through `yaet-exec` (ingress → decision →
-//! approval → result) and reads the same `~/.yaet-v2` config + policy as the
+//! approval → result) and reads the same `~/.yaet2` config + policy as the
 //! GUI. No Node/Electron dependencies.
 
 pub mod acp;

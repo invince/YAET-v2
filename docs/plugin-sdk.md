@@ -45,8 +45,8 @@
 
 ## 2. 插件目录
 
-外部插件安装在 `<config>/plugins/<id>/`（production `~/.yaet-v2/plugins/`，development
-`~/.yaet-v2-debug/plugins/`，e2e `$YAET_HOME/.yaet-v2/plugins/`）。与内置插件 id
+外部插件安装在 `<config>/plugins/<id>/`（production `~/.yaet2/plugins/`，development
+`~/.yaet2-debug/plugins/`，e2e `$YAET_HOME/.yaet2/plugins/`）。与内置插件 id
 冲突的外部插件被跳过。示例位于仓库 `ext-plugins-example/`，在设置页 **Plugins →
 Install Example Plugins** 里安装（复制到外部目录，仍需手动 Enable）。
 

@@ -53,7 +53,7 @@ export const config: WebdriverIO.Config = {
     process.env.YAET_ENV = 'e2e';
     // Seed the file keyring for the isolated e2e home so profile/menu flows
     // are unlocked (the e2e keyring identity never touches the OS keychain).
-    const configDir = path.join(tempHome, '.yaet-v2');
+    const configDir = path.join(tempHome, '.yaet2');
     fs.mkdirSync(configDir, { recursive: true });
     fs.writeFileSync(
       path.join(configDir, '.keyring.json'),

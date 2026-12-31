@@ -25,7 +25,7 @@ fn copy_dir(from: &Path, to: &Path) {
 fn imported_v1_keyring_file_serves_production_master_key_and_dev_is_isolated() {
     let temp = TempDir::new().unwrap();
     let from = temp.path().join(".yaet");
-    let to = temp.path().join(".yaet-v2");
+    let to = temp.path().join(".yaet2");
     copy_dir(&fixture_dir(), &from);
 
     let report = import_v1(&from, &to);

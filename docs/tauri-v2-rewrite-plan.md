@@ -47,7 +47,7 @@ v2 选择**完全重做**：Rust 后端 + Tauri 2 壳，不再依赖 Node/Electr
 | D2 | 复用 v1 的 Angular 代码，通过桥接层接 Tauri IPC；不重写 UI | 已定 | 只做 IPC 桥接适配与必要的 WebView 兼容修复 |
 | D3 | 内置连接器编译为 Rust crate + registry；外部插件走**独立进程**（sidecar，stdio JSON-RPC），后续可增 WASM 载体 | 已定 | 插件隔离模型保留，不做 in-process 插件 |
 | D4 | 不提供 v1 JS 插件运行时兼容，不嵌 Node | 已定 | 提供 v2 插件 SDK 与迁移说明 |
-| D5 | JSON 配置格式与 v1 保持一致；用户目录用 `~/.yaet-v2` | 已定 | 见 §5.1；迁移=从 `~/.yaet` 读取/复制 |
+| D5 | JSON 配置格式与 v1 保持一致；用户目录用 `~/.yaet2` | 已定 | 见 §5.1；迁移=从 `~/.yaet` 读取/复制 |
 | D6 | RDP / VNC 协议在 Rust 后端实现，前端只渲染与输入 | 已定 | 详见 §3.2；VNC 编码覆盖/性能不达标时以 v1 前端方案作为退路（M0/M6 spike 验证） |
 | D7 | 使用新的 appId / bundle identifier：`io.github.invince.yaet` | 已定并落地 | 与 v1 的 `io.github.invince` 区分，可并存安装；发布仓库 `invince/YAET-v2`，更新签名密钥见 release workflow secrets |
 
@@ -128,13 +128,13 @@ D6 说明：v1 的 RDP/VNC 后端插件只是 WebSocket/协议代理，实际解
 
 ### 5.1 配置目录
 
-- 已定（D5）：**JSON 文件格式/schema 与 v1 保持完全一致**，用户目录改为 `~/.yaet-v2`（与 v1 `~/.yaet` 并存，不互相覆盖）。
+- 已定（D5）：**JSON 文件格式/schema 与 v1 保持完全一致**，用户目录改为 `~/.yaet2`（与 v1 `~/.yaet` 并存，不互相覆盖）。
 - 目录约定：
-  - production：`~/.yaet-v2`
-  - development：`~/.yaet-v2-debug`（与 v1 的 `.yaet-debug` 隔离规则一致）
-  - e2e：`$YAET_HOME/.yaet-v2`（临时目录）
+  - production：`~/.yaet2`
+  - development：`~/.yaet2-debug`（与 v1 的 `.yaet-debug` 隔离规则一致）
+  - e2e：`$YAET_HOME/.yaet2`（临时目录）
   - `YAET_HOME` 环境变量覆盖基础目录；MCP/ACP/CLI 与 GUI 读同一目录。
-- 迁移：首次启动或显式 `import-v1` 从 `~/.yaet` 读取 v1 JSON（格式相同，直接解析/复制），写入 `~/.yaet-v2` 前备份；不修改 v1 目录。两版可并存，各写各的目录。
+- 迁移：首次启动或显式 `import-v1` 从 `~/.yaet` 读取 v1 JSON（格式相同，直接解析/复制），写入 `~/.yaet2` 前备份；不修改 v1 目录。两版可并存，各写各的目录。
 
 ### 5.2 需导入/读取的 v1 内容
 
@@ -149,7 +149,7 @@ D6 说明：v1 的 RDP/VNC 后端插件只是 WebSocket/协议代理，实际解
   - v0/v1：CryptoJS AES-CBC（`Salted__` OpenSSL 格式）
   - v2：PBKDF2-HMAC-SHA256（600k，最低 100k）+ AES-256-GCM 的 DEK/KEK 信封
 - 在 Rust 实现解密/加密/rewrap，并用 JS 与 Rust 双端生成的 golden vectors 锁定（含错 key、篡改、未知版本）。
-- 没有系统 keyring 的环境保留 `~/.yaet-v2/.keyring.json`（0600）回退语义；从 v1 导入时可按需读取 `~/.yaet/.keyring.json` 作为凭据来源回退。
+- 没有系统 keyring 的环境保留 `~/.yaet2/.keyring.json`（0600）回退语义；从 v1 导入时可按需读取 `~/.yaet/.keyring.json` 作为凭据来源回退。
 
 ### 5.4 v1 外部插件与 MCP/ACP 客户端
 
@@ -186,7 +186,7 @@ D6 说明：v1 的 RDP/VNC 后端插件只是 WebSocket/协议代理，实际解
 
 - 包格式：Windows NSIS、Linux AppImage + deb、macOS dmg + zip。
 - `tauri-plugin-updater`：签名密钥 + GitHub release + `latest.json`；渠道保持 latest / prerelease。
-- v1 无法自动升级到 v2（更新器与包标识不同）：提供一次性安装 + 迁移向导；从 `~/.yaet` 导入到 `~/.yaet-v2`，keyring 复用 production 身份，无需重新输入 master key。
+- v1 无法自动升级到 v2（更新器与包标识不同）：提供一次性安装 + 迁移向导；从 `~/.yaet` 导入到 `~/.yaet2`，keyring 复用 production 身份，无需重新输入 master key。
 - v2 使用新 appId/bundle identifier `io.github.invince.yaet`（v1 为 `io.github.invince`），二进制名 `yaet`（方便 GUI/CLI/MCP/ACP 同一入口），允许与 v1 并存安装；两版各写各的配置目录，无并发写冲突。应用显示名/更新签名密钥/发布仓库待定。
 - macOS 签名与公证、Windows WebView2 运行时检测/静默安装、Linux WebKitGTK 依赖需在 M0/M7 验证。
 

@@ -132,7 +132,7 @@ function makeV2Launcher(options = {}) {
     }),
     spawn(home, extra = {}) {
       // Seed the e2e file keyring so no master-key dialog blocks startup.
-      const configDir = path.join(home, '.yaet-v2');
+      const configDir = path.join(home, '.yaet2');
       fs.mkdirSync(configDir, { recursive: true });
       fs.writeFileSync(
         path.join(configDir, '.keyring.json'),
