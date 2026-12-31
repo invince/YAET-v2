@@ -74,10 +74,10 @@ https://github.com/invince/YAET-v2/releases
 - JSONL audit trail records agent and human operations; sensitive values are redacted.
 
 ### 🧩 Plugin System (v2)
-- External plugins are supported via the v2 plugin runtime (`crates/yaet-plugin`).
+- External plugins are supported via the v2 plugin runtime (`crates/yaet-plugin`): **capability-gated plugin + process isolation + sandboxed frontend**.
 - **Backend**: sidecar executable process (stdio JSON-RPC protocol v1), started on demand and reaped when idle.
 - **Frontend**: sandboxed `yaet-plugin://` iframe UI, bridged through `plugins.rpc` / `window.electronAPI` with manifest-declared channel gating.
-- **Safety model**: manifest hash pinning, frontend code hash pinning, declared IPC channel checks, crown-jewel/effect gates, same-OS-user process boundary (network is not restricted).
+- **Safety model / threat model**: manifest hash pinning, frontend code hash pinning, declared IPC channel checks, crown-jewel/effect gates, and process isolation. The sidecar runs as the same OS user and network access is not restricted, so this is **not** a full OS sandbox. Installing/enabling a plugin is still a trust decision.
 - **Examples**: `ext-plugins-example/webdav-file-explorer`, `ext-plugins-example/s3-file-explorer`, `ext-plugins-example/spice-remote-desktop`.
 
 Install an external plugin by placing its directory under `<configDir>/plugins/<plugin-id>/`, then enabling it in the app:

@@ -74,10 +74,10 @@ https://github.com/invince/YAET-v2/releases
 - JSONL 审计记录 Agent 与人工操作；敏感信息会脱敏。
 
 ### 🧩 插件系统（v2）
-- 通过 `crates/yaet-plugin` 提供 v2 外置插件运行时。
+- 通过 `crates/yaet-plugin` 提供 v2 外置插件运行时：**capability-gated plugin + process isolation + sandboxed frontend**（能力门禁 + 进程隔离 + 沙箱化前端）。
 - **后端**：sidecar 可执行进程（stdio JSON-RPC 协议 v1），按需启动，空闲回收。
 - **前端**：沙箱化 `yaet-plugin://` iframe UI，通过 `plugins.rpc` / `window.electronAPI` 桥接，并按 manifest 声明的通道做校验。
-- **安全模型**：manifest hash 固定、前端代码 hash 固定、声明式 IPC 通道校验、crown-jewel/effect gate、同 OS 用户进程边界（网络不做限制）。
+- **安全模型 / 威胁模型**：manifest hash 固定、前端代码 hash 固定、声明式 IPC 通道校验、crown-jewel/effect gate、进程隔离。sidecar 仍以同一 OS 用户运行，且网络访问不做限制，因此这**不是**完整的 OS 沙箱；安装/启用插件仍是信任决策。
 - **示例**：`ext-plugins-example/webdav-file-explorer`、`ext-plugins-example/s3-file-explorer`、`ext-plugins-example/spice-remote-desktop`。
 
 安装外置插件：把插件目录放到 `<configDir>/plugins/<plugin-id>/`，然后在应用里启用：
