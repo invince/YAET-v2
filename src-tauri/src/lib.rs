@@ -103,12 +103,7 @@ fn node_platform() -> &'static str {
 
 fn open_devtools_inner(app: AppHandle) {
     // DevTools are only available in development builds.
-    if !tauri::is_dev() {
-        return;
-    }
-    if let Some(window) = app.get_webview_window("main") {
-        window.open_devtools();
-    }
+    crate::desktop::open_devtools_window(&app);
 }
 
 #[tauri::command]

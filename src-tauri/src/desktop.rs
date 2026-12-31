@@ -189,6 +189,24 @@ pub fn hide_main_window(app: &AppHandle) {
     }
 }
 
+/// Open DevTools on the main window. Compiled out in release builds, where
+/// Tauri does not expose `open_devtools`.
+pub fn open_devtools_window(app: &AppHandle) {
+    #[cfg(debug_assertions)]
+    {
+        if !tauri::is_dev() {
+            return;
+        }
+        if let Some(window) = app.get_webview_window("main") {
+            window.open_devtools();
+        }
+    }
+    #[cfg(not(debug_assertions))]
+    {
+        let _ = app;
+    }
+}
+
 pub fn handle_menu_event(app: &AppHandle, id: &str) {
     match id {
         "quit" => app.exit(0),
@@ -197,11 +215,7 @@ pub fn handle_menu_event(app: &AppHandle, id: &str) {
                 let _ = window.eval("window.location.reload()");
             }
         }
-        "devtools" => {
-            if let Some(window) = app.get_webview_window("main") {
-                window.open_devtools();
-            }
-        }
+        "devtools" => open_devtools_window(app),
         "check-updates" => {
             let app = app.clone();
             tauri::async_runtime::spawn(async move {
