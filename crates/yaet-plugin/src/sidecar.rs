@@ -151,6 +151,34 @@ impl SidecarRuntime {
             .stderr(Stdio::piped())
             .env_remove("YAET_MASTER_KEY")
             .env_remove("YAET_MASTER_KEY_FILE");
+        // AppImage's AppRun (linuxdeploy gtk/python hooks) points PYTHONHOME /
+        // PYTHONPATH / PERLLIB / LD_LIBRARY_PATH at its own mount, where no
+        // python stdlib lives. A sidecar is an ordinary system executable —
+        // the WebDAV example is `#!/usr/bin/env python3` — and inheriting those
+        // makes python abort before it can print `ready`, which surfaces as
+        // PLUGIN_RUNTIME_START_FAILED "plugin sidecar exited before ready".
+        // Spawn plugins with the same environment a shell would see.
+        for var in [
+            "PYTHONHOME",
+            "PYTHONPATH",
+            "PERLLIB",
+            "PERL5LIB",
+            "LD_LIBRARY_PATH",
+            "LD_PRELOAD",
+            "GDK_PIXBUF_MODULE_FILE",
+            "GTK_IM_MODULE_FILE",
+            "GTK_DATA_PREFIX",
+            "GTK_EXE_PREFIX",
+            "GTK_PATH",
+            "GSETTINGS_SCHEMA_DIR",
+            "XDG_DATA_DIRS",
+            "APPDIR",
+            "APPIMAGE",
+            "ARGV0",
+            "OWD",
+        ] {
+            command.env_remove(var);
+        }
         if let Some(backend) = &manifest.backend {
             command.args(&backend.arguments);
         }

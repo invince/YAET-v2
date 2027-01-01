@@ -189,6 +189,15 @@ export class PluginRegistryService {
   }
 
   /**
+   * Every registered external plugin. Used by the file-explorer bridge to map
+   * a `/v1/<proto>/…` URL (e.g. `webdav` → WEBDAV_FILE_EXPLORER) back to the
+   * plugin whose sidecar serves the `fe.*.<proto>` channels.
+   */
+  getAllExternalPlugins(): ExternalPluginInfo[] {
+    return Array.from(this.externalPlugins.values());
+  }
+
+  /**
    * Get all plugins for a given category (TERMINAL, FILE_EXPLORER, etc.).
    */
   getPluginsByCategory(category: ProfileCategory): PluginFrontend[] {

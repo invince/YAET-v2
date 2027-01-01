@@ -2,6 +2,10 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable } from '@angular/core';
 import { from, Observable, switchMap } from 'rxjs';
 import {NODE_EXPRESS_API_ROOT} from '../electron/ElectronConstant';
+import {PluginRegistryService} from '../../plugin/services/plugin-registry.service';
+
+/** File-explorer protocols implemented natively (Tauri commands). */
+const BUILTIN_PROTOS = ['scp', 'sftp', 'ftp', 'samba'];
 
 export interface FileItem {
     name: string;
@@ -29,13 +33,17 @@ export interface FileSystemResponse {
 })
 export class FileSystemApiService {
 
-    constructor(private http: HttpClient) { }
+    constructor(private http: HttpClient, private plugins: PluginRegistryService) { }
 
   /**
    * The v1 renderer calls the local Express API (`http://localhost:13012/api/v1/...`)
    * for file-explorer operations. In v2 there is no Node/Express server: the
    * Tauri bridge exposes the same operations over IPC, resolving credentials
    * from the saved profile server-side.
+   *
+   * External plugin file explorers (WebDAV, S3, …) declare `fe.list.<proto>` /
+   * `fe.read.<proto>` / … channels and run in their own sidecar; those URLs are
+   * routed through `plugins.rpc` instead.
    */
   private tauriApi(): ElectronApiLike | null {
     if (typeof window === 'undefined') return null;
@@ -44,17 +52,57 @@ export class FileSystemApiService {
     return (window as any).electronAPI ?? null;
   }
 
-  private parseRemoteUrl(url: string): { kind: 'file' | 'upload' | 'download' | 'open'; id: string } | null {
+  private parseRemoteUrl(url: string): { proto: string; kind: 'file' | 'upload' | 'download' | 'open'; id: string } | null {
     if (!url.startsWith(NODE_EXPRESS_API_ROOT)) return null;
     const rest = url.slice(NODE_EXPRESS_API_ROOT.length);
-    const match = rest.match(/^\/v1\/(?:scp|sftp|ftp|samba)\/(upload|download|open)\/([^/?#]+)$/);
-    if (match) {
-      const kind = match[1] as 'upload' | 'download' | 'open';
-      return { kind, id: decodeURIComponent(match[2]) };
+    const match = rest.match(/^\/v1\/([a-z0-9-]+)\/(?:(upload|download|open)\/)?([^/?#]+)$/i);
+    if (!match) return null;
+    return {
+      proto: match[1].toLowerCase(),
+      kind: (match[2] as 'upload' | 'download' | 'open') ?? 'file',
+      id: decodeURIComponent(match[3]),
+    };
+  }
+
+  /** Plugin id serving `proto` (`webdav` → WEBDAV_FILE_EXPLORER), or null. */
+  private pluginForProto(proto: string): string | null {
+    if (BUILTIN_PROTOS.includes(proto)) return null;
+    const profileType = `${proto.toUpperCase().replace(/-/g, '_')}_FILE_EXPLORER`;
+    return this.plugins.getExternalPlugin(profileType)?.id ?? null;
+  }
+
+  private async pluginCall<T>(api: ElectronApiLike, pluginId: string, channel: string, data: unknown): Promise<T> {
+    if (!api.pluginRpc) throw new Error('plugin rpc unavailable');
+    const reply = await api.pluginRpc({ pluginId, kind: 'invoke', channel, data });
+    if (reply && reply.ok === false) {
+      const err: any = new Error((reply.error && reply.error.message) || 'plugin call failed');
+      err.code = reply.error && reply.error.code;
+      throw err;
     }
-    const plain = rest.match(/^\/v1\/(?:scp|sftp|ftp|samba)\/([^/?#]+)$/);
-    if (plain) return { kind: 'file', id: decodeURIComponent(plain[1]) };
-    return null;
+    return (reply ? reply.data : null) as T;
+  }
+
+  private static joinPath(path: string, name: string): string {
+    const base = (path || '/').replace(/\/+$/, '');
+    const tail = name.replace(/^\/+/, '');
+    return tail ? `${base}/${tail}` : base || '/';
+  }
+
+  private static toResponse(path: string, files: FileItem[]): FileSystemResponse {
+    return { cwd: { name: path || '/', type: 'folder' }, files };
+  }
+
+  private async pluginList(api: ElectronApiLike, pluginId: string, proto: string, id: string, path: string): Promise<FileSystemResponse> {
+    const raw = await this.pluginCall<any[]>(api, pluginId, `fe.list.${proto}`, { sessionId: id, path: path || '/' });
+    const files: FileItem[] = (Array.isArray(raw) ? raw : []).map((f: any) => ({
+      name: String(f?.name ?? ''),
+      type: f?.type === 'folder' ? 'folder' : 'file',
+      isFile: f?.isFile !== undefined ? !!f.isFile : f?.type !== 'folder',
+      size: Number(f?.size ?? 0),
+      dateModified: String(f?.dateModified ?? f?.mtime ?? ''),
+      permission: f?.permission,
+    }));
+    return FileSystemApiService.toResponse(path || '/', files);
   }
 
   private invokeTauri<T>(api: ElectronApiLike, channel: string, payload: unknown): Promise<T> {
@@ -84,6 +132,10 @@ export class FileSystemApiService {
     read(url: string, path: string): Observable<FileSystemResponse> {
         const api = this.tauriApi();
         const target = api ? this.parseRemoteUrl(url) : null;
+        const pluginId = api && target ? this.pluginForProto(target.proto) : null;
+        if (api && target && pluginId) {
+            return from(this.pluginList(api, pluginId, target.proto, target.id, path));
+        }
         if (api && target?.kind === 'file') {
             return from(this.invokeTauri<FileSystemResponse>(api, 'file-explorer.op', {
                 id: target.id, action: 'read', path,
@@ -100,6 +152,13 @@ export class FileSystemApiService {
     create(url: string, path: string, name: string, type: 'folder' | 'file'): Observable<FileSystemResponse> {
         const api = this.tauriApi();
         const target = api ? this.parseRemoteUrl(url) : null;
+        const pluginId = api && target ? this.pluginForProto(target.proto) : null;
+        if (api && target && pluginId) {
+            // The example plugin SDK exposes list/read/write/delete/rename only;
+            // there is no mkdir channel, so fail with a readable message instead
+            // of falling through to the dead local Express server.
+            return from(Promise.reject(new Error(`${target.proto.toUpperCase()} does not support creating ${type}s`)));
+        }
         if (api && target?.kind === 'file') {
             return from(this.invokeTauri<FileSystemResponse>(api, 'file-explorer.op', {
                 id: target.id, action: 'create', path, name, type,
@@ -117,6 +176,17 @@ export class FileSystemApiService {
     delete(url: string, path: string, items: FileItem[]): Observable<FileSystemResponse> {
         const api = this.tauriApi();
         const target = api ? this.parseRemoteUrl(url) : null;
+        const pluginId = api && target ? this.pluginForProto(target.proto) : null;
+        if (api && target && pluginId) {
+            return from((async () => {
+                for (const item of items) {
+                    await this.pluginCall(api, pluginId, `fe.delete.${target.proto}`, {
+                        sessionId: target.id, path: FileSystemApiService.joinPath(path, item.name),
+                    });
+                }
+                return FileSystemApiService.toResponse(path, []);
+            })());
+        }
         if (api && target?.kind === 'file') {
             return from(this.invokeTauri<FileSystemResponse>(api, 'file-explorer.op', {
                 id: target.id, action: 'delete', path, data: items,
@@ -132,6 +202,14 @@ export class FileSystemApiService {
     rename(url: string, path: string, name: string, newName: string): Observable<FileSystemResponse> {
         const api = this.tauriApi();
         const target = api ? this.parseRemoteUrl(url) : null;
+        const pluginId = api && target ? this.pluginForProto(target.proto) : null;
+        if (api && target && pluginId) {
+            return from(this.pluginCall(api, pluginId, `fe.rename.${target.proto}`, {
+                sessionId: target.id,
+                oldPath: FileSystemApiService.joinPath(path, name),
+                newPath: FileSystemApiService.joinPath(path, newName),
+            }).then(() => FileSystemApiService.toResponse(path, [])));
+        }
         if (api && target?.kind === 'file') {
             return from(this.invokeTauri<FileSystemResponse>(api, 'file-explorer.op', {
                 id: target.id, action: 'rename', path, name, newName,
@@ -149,6 +227,12 @@ export class FileSystemApiService {
     download(url: string, path: string, names: string[]): Observable<Blob> {
         const api = this.tauriApi();
         const target = api ? this.parseRemoteUrl(url) : null;
+        const pluginId = api && target ? this.pluginForProto(target.proto) : null;
+        if (api && target && pluginId) {
+            return from(this.pluginCall<string>(api, pluginId, `fe.read.${target.proto}`, {
+                sessionId: target.id, path: FileSystemApiService.joinPath(path, names[0] ?? ''),
+            }).then(data => this.base64ToBlob(data || '', '')));
+        }
         if (api && target && (target.kind === 'download' || target.kind === 'open')) {
             return from(this.invokeTauri<{ filename: string; mime: string; data: string }>(
                 api, 'file-explorer.download', { id: target.id, path, names },
@@ -164,6 +248,14 @@ export class FileSystemApiService {
     upload(url: string, path: string, file: File, overwrite: boolean = false): Observable<any> {
         const api = this.tauriApi();
         const target = api ? this.parseRemoteUrl(url) : null;
+        const pluginId = api && target ? this.pluginForProto(target.proto) : null;
+        if (api && target && pluginId) {
+            return from(this.blobToBase64(file).then(content =>
+                this.pluginCall(api, pluginId, `fe.write.${target.proto}`, {
+                    sessionId: target.id, path: FileSystemApiService.joinPath(path, file.name), content,
+                }),
+            ));
+        }
         if (api && target?.kind === 'upload') {
             return from(this.blobToBase64(file).then(dataBase64 =>
                 this.invokeTauri(api, 'file-explorer.upload', {
@@ -185,6 +277,10 @@ export class FileSystemApiService {
     copy(url: string, sourcePath: string, targetPath: string, names: string[]): Observable<FileSystemResponse> {
         const api = this.tauriApi();
         const target = api ? this.parseRemoteUrl(url) : null;
+        const pluginId = api && target ? this.pluginForProto(target.proto) : null;
+        if (api && target && pluginId) {
+            return from(Promise.reject(new Error(`${target.proto.toUpperCase()} does not support copy`)));
+        }
         if (api && target?.kind === 'file') {
             return from(this.invokeTauri<FileSystemResponse>(api, 'file-explorer.op', {
                 id: target.id, action: 'copy', path: sourcePath, targetPath, names,
@@ -202,6 +298,19 @@ export class FileSystemApiService {
     move(url: string, sourcePath: string, targetPath: string, names: string[]): Observable<FileSystemResponse> {
         const api = this.tauriApi();
         const target = api ? this.parseRemoteUrl(url) : null;
+        const pluginId = api && target ? this.pluginForProto(target.proto) : null;
+        if (api && target && pluginId) {
+            return from((async () => {
+                for (const name of names) {
+                    await this.pluginCall(api, pluginId, `fe.rename.${target.proto}`, {
+                        sessionId: target.id,
+                        oldPath: FileSystemApiService.joinPath(sourcePath, name),
+                        newPath: FileSystemApiService.joinPath(targetPath, name),
+                    });
+                }
+                return FileSystemApiService.toResponse(targetPath, []);
+            })());
+        }
         if (api && target?.kind === 'file') {
             return from(this.invokeTauri<FileSystemResponse>(api, 'file-explorer.op', {
                 id: target.id, action: 'move', path: sourcePath, targetPath, names,
@@ -221,4 +330,5 @@ export class FileSystemApiService {
 interface ElectronApiLike {
   invoke(channel: string, data?: unknown): Promise<unknown>;
   send?(channel: string, data?: unknown): void;
+  pluginRpc?(request: { pluginId: string; kind: string; channel: string; data?: unknown }): Promise<any>;
 }
