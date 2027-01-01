@@ -45,7 +45,7 @@ impl WinrmSession {
         if host.is_empty() { return Err(WinrmError::new("WINRM_CONNECTION_ERROR", "WinRM host is required")); }
         let port = if config.port == 0 { if config.use_https { 5986 } else { 5985 } } else { config.port };
         let mut cfg = WinrmConfig::default();
-        cfg.port = port;
+        cfg.port = Some(port);
         cfg.use_tls = config.use_https;
         cfg.accept_invalid_certs = config.use_https;
         let creds = WinrmCredentials::new(&config.username, &config.password, "");
