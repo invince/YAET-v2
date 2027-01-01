@@ -163,28 +163,42 @@ impl CapabilityHost for ManagedPluginHost {
     }
 }
 
-fn examples_dir() -> Option<PathBuf> {
+fn examples_dir(app: &AppHandle) -> Option<PathBuf> {
     if let Ok(dir) = std::env::var("YAET_EXT_PLUGINS_DIR") {
         let path = PathBuf::from(dir);
         if path.is_dir() {
             return Some(path);
         }
     }
-    let from_manifest = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("..")
-        .join("ext-plugins-example");
-    if from_manifest.is_dir() {
-        return Some(from_manifest);
+    let mut candidates: Vec<PathBuf> = Vec::new();
+    // Bundled resources (AppImage / deb / dmg / NSIS): bundle.resources maps
+    // ../ext-plugins-example -> ext-plugins-example inside the resource dir.
+    if let Ok(res) = app.path().resource_dir() {
+        candidates.push(res.join("ext-plugins-example"));
     }
-    let beside_exe = std::env::current_exe()
-        .ok()
-        .and_then(|exe| exe.parent().map(|p| p.to_path_buf()))
-        .map(|dir| dir.join("ext-plugins-example"));
-    beside_exe.filter(|p| p.is_dir())
+    // Dev checkout: src-tauri/../ext-plugins-example
+    candidates.push(
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("..")
+            .join("ext-plugins-example"),
+    );
+    // Unpacked/manual install next to the executable.
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(dir) = exe.parent() {
+            candidates.push(dir.join("ext-plugins-example"));
+            candidates.push(
+                dir.join("..")
+                    .join("lib")
+                    .join(env!("CARGO_PKG_NAME"))
+                    .join("ext-plugins-example"),
+            );
+        }
+    }
+    candidates.into_iter().find(|p| p.is_dir())
 }
 
-fn discover_examples(host: &PluginHost) -> Vec<Value> {
-    let Some(dir) = examples_dir() else {
+fn discover_examples(app: &AppHandle, host: &PluginHost) -> Vec<Value> {
+    let Some(dir) = examples_dir(app) else {
         return Vec::new();
     };
     let external_dir = host.external_dir();
@@ -439,7 +453,7 @@ pub async fn plugins_list_examples(app: AppHandle) -> Result<Value, String> {
         json!({}),
         move || async move {
             let state = state(&app)?;
-            Ok(Value::Array(discover_examples(&state.host)))
+            Ok(Value::Array(discover_examples(&app, &state.host)))
         },
     )
     .await
@@ -452,10 +466,10 @@ pub async fn plugins_install_examples(app: AppHandle, ids: Vec<String>) -> Resul
         json!({ "ids": ids }),
         move || async move {
             let state = state(&app)?;
-            let Some(src_dir) = examples_dir() else {
+            let Some(src_dir) = examples_dir(&app) else {
                 return Ok(json!({ "installed": [] }));
             };
-            let examples = discover_examples(&state.host);
+            let examples = discover_examples(&app, &state.host);
             let external = state.host.external_dir().to_path_buf();
             let _ = std::fs::create_dir_all(&external);
             let mut installed = Vec::new();

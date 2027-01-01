@@ -41,6 +41,7 @@ export class ExamplePluginInstallComponent implements OnInit {
   loading = true;
   error = '';
   installing = false;
+  externalDir = '';
 
   constructor(
     public dialogRef: MatDialogRef<ExamplePluginInstallComponent>,
@@ -58,6 +59,13 @@ export class ExamplePluginInstallComponent implements OnInit {
     return this.installable.some(e => e.selected);
   }
 
+  /** Install target shown in the description, with the home dir abbreviated. */
+  get targetDir(): string {
+    const d = this.externalDir;
+    if (!d) return '~/.yaet2/plugins';
+    return d.replace(/^(\/home\/[^/]+|\/Users\/[^/]+|[A-Za-z]:\\Users\\[^\\]+)/, '~');
+  }
+
   async load(): Promise<void> {
     this.loading = true;
     this.error = '';
@@ -65,6 +73,14 @@ export class ExamplePluginInstallComponent implements OnInit {
       const ipc = (window as any).electronAPI;
       const list: any[] = await ipc?.invoke('plugins.listExamples') ?? [];
       this.examples = list.map(e => ({...e, selected: !e.installed}));
+      // Show the real install target (its config dir differs between builds:
+      // ~/.yaet2 in a release, ~/.yaet2-debug in a dev build).
+      try {
+        const dir = await ipc?.invoke('plugins.getExternalDir');
+        if (typeof dir === 'string' && dir) {
+          this.externalDir = dir;
+        }
+      } catch { /* keep the raw placeholder */ }
     } catch (err: any) {
       this.error = err?.message || 'Failed to load example plugins';
     } finally {

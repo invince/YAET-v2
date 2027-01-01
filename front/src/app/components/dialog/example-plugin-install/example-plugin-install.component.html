@@ -2,7 +2,7 @@
 <mat-dialog-content style="min-width:420px;max-width:520px;font-size:13px;">
 
   <div style="color:#9ca3af;margin-bottom:10px;">
-    {{ 'SETTINGS.PLUGIN_INSTALL_DESC' | translate }}
+    {{ 'SETTINGS.PLUGIN_INSTALL_DESC' | translate: { dir: targetDir } }}
   </div>
   <div class="trust-warning">
     {{ 'SETTINGS.PLUGIN_TRUST_WARNING' | translate }}
@@ -17,6 +17,8 @@
       <mat-progress-spinner diameter="18" mode="indeterminate"></mat-progress-spinner>
       {{ 'SETTINGS.PLUGIN_LOADING' | translate }}
     </div>
+  } @else if (examples.length === 0) {
+    <div style="color:#9ca3af;padding:16px 0;">{{ 'SETTINGS.PLUGIN_NO_EXAMPLES' | translate }}</div>
   } @else if (installable.length === 0) {
     <div style="color:#9ca3af;padding:16px 0;">{{ 'SETTINGS.PLUGIN_ALL_INSTALLED' | translate }}</div>
   } @else {
