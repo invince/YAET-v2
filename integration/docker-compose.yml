@@ -138,7 +138,9 @@ services:
       - ssh-keys:/keys:ro
       - ssh-authkeys:/authkeys
     tmpfs:
-      - /tmp
+      # exec: the webdav plugin test copies an example sidecar into a tempdir
+      # and spawns it; docker's default tmpfs options (noexec) would EACCES.
+      - /tmp:exec
     environment:
       - CARGO_TARGET_DIR=/target
       - YAET_IT_SSH_HOST=sshd
