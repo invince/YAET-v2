@@ -22,6 +22,7 @@ describe('PluginFrameBridgeService / PluginFrameHandle', () => {
       contentWindow: window,
       srcdoc: '',
       setAttribute: jasmine.createSpy('setAttribute'),
+      removeAttribute: jasmine.createSpy('removeAttribute'),
     };
     return {iframe, postMessage};
   }
@@ -245,6 +246,23 @@ describe('PluginFrameBridgeService / PluginFrameHandle', () => {
       handle.onFormChange(cb);
       send({type: 'plugin:form-changed', token: 'tok'});
       expect(cb).toHaveBeenCalled();
+    });
+
+    it('forwards the plugin content height (form mode) and ignores nonsense', () => {
+      const {handle} = makeHandle();
+      const heights: number[] = [];
+      handle.onContentHeight((h) => heights.push(h));
+      send({type: 'plugin:content-height', token: 'tok', height: 312.4});
+      send({type: 'plugin:content-height', token: 'tok', height: 'nope'});
+      send({type: 'plugin:content-height', token: 'tok', height: -5});
+      send({type: 'plugin:content-height', token: 'tok', height: 99999});
+      expect(heights).toEqual([313]);
+
+      // A handler registered after the first report still gets it (the plugin
+      // posts right after ready, before attach() resolves).
+      const late: number[] = [];
+      handle.onContentHeight((h) => late.push(h));
+      expect(late).toEqual([313]);
     });
 
     it('getFormValue posts a request and resolves with the plugin result', async () => {

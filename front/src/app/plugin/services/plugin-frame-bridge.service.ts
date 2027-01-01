@@ -119,6 +119,11 @@ export class PluginFrameBridgeService {
       platform: this.electron.pluginPlatform,
     });
 
+    // srcdoc wins over src when present (even an empty one), so a frame that
+    // was disposed and is being re-attached for another plugin must lose it
+    // first or the new src never loads ("Plugin could not start: UI did not
+    // load").
+    iframe.removeAttribute('srcdoc');
     iframe.setAttribute('src', frame.url);
     await handle.waitForReady();
     return handle;
@@ -133,6 +138,8 @@ export class PluginFrameHandle {
   private subscriptions = new Map<string, (data: unknown) => void>();
   private formRequests = new Map<string, (value: unknown) => void>();
   private formChangeHandlers: Array<() => void> = [];
+  private contentHeightHandlers: Array<(height: number) => void> = [];
+  private lastContentHeight = 0;
   private readyResolve!: () => void;
   private readyReject!: (err: Error) => void;
   private disposed = false;
@@ -186,8 +193,25 @@ export class PluginFrameHandle {
     this.formChangeHandlers.push(cb);
   }
 
+  /**
+   * Form mode: the plugin measures its own content and reports the height
+   * (`plugin:content-height`), because the frame document hides overflow and
+   * the host cannot read a sandboxed frame's DOM. A height that arrived before
+   * the handler was registered is replayed, so a fast plugin form is not stuck
+   * at the default height.
+   */
+  onContentHeight(cb: (height: number) => void): void {
+    this.contentHeightHandlers.push(cb);
+    if (this.lastContentHeight) cb(this.lastContentHeight);
+  }
+
   resize(height: number): void {
     this.post({ type: 'plugin:resize', height });
+  }
+
+  /** Ask the plugin to report its content height (form mode), e.g. after re-attach. */
+  requestContentHeight(): void {
+    this.post({ type: 'plugin:height-request' });
   }
 
   dispose(): void {
@@ -197,6 +221,7 @@ export class PluginFrameHandle {
     this.subscriptions.clear();
     this.formRequests.clear();
     this.formChangeHandlers = [];
+    this.contentHeightHandlers = [];
     if (this.options.iframe) this.options.iframe.srcdoc = '';
   }
 
@@ -250,6 +275,14 @@ export class PluginFrameHandle {
       case 'plugin:form-changed':
         this.options.zone.run(() => this.formChangeHandlers.forEach((fn) => fn()));
         return;
+      case 'plugin:content-height': {
+        const height = Number(data.height);
+        if (!Number.isFinite(height) || height < 40 || height > 4000) return;
+        const rounded = Math.ceil(height);
+        this.lastContentHeight = rounded;
+        this.options.zone.run(() => this.contentHeightHandlers.forEach((fn) => fn(rounded)));
+        return;
+      }
       case 'plugin:form-result': {
         const resolve = this.formRequests.get(data.id);
         if (resolve) {
