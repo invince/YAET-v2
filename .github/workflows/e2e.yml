@@ -91,24 +91,40 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Install tauri-driver
         run: cargo install tauri-driver --locked
-      - name: Resolve msedgedriver matching the installed Edge / WebView2
+      - name: Resolve msedgedriver matching the installed WebView2 runtime
         shell: pwsh
         run: |
-          $edgePath = @(
-            "C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
-            "C:\Program Files\Microsoft\Edge\Application\msedge.exe"
-          ) | Where-Object { Test-Path $_ } | Select-Object -First 1
-          $version = (Get-Item $edgePath).VersionInfo.ProductVersion
-          $major = $version.Split('.')[0]
-          Write-Host "Edge $version (major $major)"
-          $latest = Invoke-WebRequest -UseBasicParsing "https://msedgedriver.microsoft.com/LATEST_RELEASE_${major}_WINDOWS"
-          # The endpoint answers with application/octet-stream, so PowerShell 7
-          # returns byte[] (Windows PowerShell 5.1 returns a string). Decode it and
-          # strip the UTF-8 BOM + trailing CR/LF; .Content.Trim() on byte[] throws.
-          $latestText = if ($latest.Content -is [byte[]]) { [Text.Encoding]::UTF8.GetString($latest.Content) } else { [string]$latest.Content }
-          $driverVersion = $latestText -replace '[^\d\.]', ''
-          if (-not $driverVersion) {
-            throw "Could not resolve an msedgedriver version for Edge major $major"
+          # msedgedriver must match the WebView2 *runtime* the app loads, not the
+          # installed Edge browser: on windows-2022 Edge ships 159 while the
+          # WebView2 runtime stays at 131, and a 159 driver refuses to attach
+          # ("only supports Microsoft Edge version 159").
+          $pv = (Get-ItemProperty 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}' -ErrorAction SilentlyContinue).pv
+          if (-not $pv) {
+            $pv = (Get-ChildItem 'C:\Program Files (x86)\Microsoft\EdgeWebView\Application' -Directory -ErrorAction SilentlyContinue |
+              Where-Object { $_.Name -match '^\d+\.' } | Sort-Object { [version]$_.Name } -Descending |
+              Select-Object -First 1).Name
+          }
+          if (-not $pv) { throw 'WebView2 runtime not found on this runner' }
+          Write-Host "WebView2 runtime $pv"
+
+          # Exact build is published for every runtime, so prefer it; only fall
+          # back to the newest driver of that major when the exact build is missing.
+          $driverVersion = $pv
+          try {
+            Invoke-WebRequest -UseBasicParsing -Method Head "https://msedgedriver.microsoft.com/$driverVersion/edgedriver_win64.zip" | Out-Null
+          } catch {
+            $major = $pv.Split('.')[0]
+            $latest = Invoke-WebRequest -UseBasicParsing "https://msedgedriver.microsoft.com/LATEST_RELEASE_${major}_WINDOWS"
+            # The endpoint answers with application/octet-stream (byte[] in
+            # PowerShell 7), and older majors answer in UTF-16LE with a BOM.
+            $bytes = if ($latest.Content -is [byte[]]) { $latest.Content } else { [Text.Encoding]::UTF8.GetBytes([string]$latest.Content) }
+            $text = if ($bytes.Length -ge 2 -and $bytes[0] -eq 0xFF -and $bytes[1] -eq 0xFE) {
+              [Text.Encoding]::Unicode.GetString($bytes, 2, $bytes.Length - 2)
+            } else {
+              [Text.Encoding]::UTF8.GetString($bytes)
+            }
+            $driverVersion = $text -replace '[^\d\.]', ''
+            if (-not $driverVersion) { throw "Could not resolve an msedgedriver version for WebView2 $pv" }
           }
           Write-Host "msedgedriver $driverVersion"
           Invoke-WebRequest -UseBasicParsing "https://msedgedriver.microsoft.com/${driverVersion}/edgedriver_win64.zip" -OutFile edgedriver.zip
