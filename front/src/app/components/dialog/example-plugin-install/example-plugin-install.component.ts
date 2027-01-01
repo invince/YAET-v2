@@ -6,7 +6,8 @@ import {MatIcon} from '@angular/material/icon';
 import {MatProgressSpinner} from '@angular/material/progress-spinner';
 import {FormsModule} from '@angular/forms';
 
-import {TranslateModule} from '@ngx-translate/core';
+import {TranslateModule, TranslateService} from '@ngx-translate/core';
+import {fillTranslationParams} from '../../../services/i18n/fill-params';
 
 interface ExamplePlugin {
   id: string;
@@ -45,6 +46,7 @@ export class ExamplePluginInstallComponent implements OnInit {
 
   constructor(
     public dialogRef: MatDialogRef<ExamplePluginInstallComponent>,
+    private translate: TranslateService,
   ) {}
 
   ngOnInit(): void {
@@ -64,6 +66,18 @@ export class ExamplePluginInstallComponent implements OnInit {
     const d = this.externalDir;
     if (!d) return '~/.yaet2/plugins';
     return d.replace(/^(\/home\/[^/]+|\/Users\/[^/]+|[A-Za-z]:\\Users\\[^\\]+)/, '~');
+  }
+
+  /**
+   * Translated description with the install dir filled in. ngx-translate 17
+   * drops the pipe's params here (see services/i18n/fill-params.ts), so the
+   * placeholder is filled in TypeScript instead of leaving a literal "{dir}".
+   */
+  get descText(): string {
+    return fillTranslationParams(
+      this.translate.instant('SETTINGS.PLUGIN_INSTALL_DESC'),
+      { dir: this.targetDir },
+    );
   }
 
   async load(): Promise<void> {
