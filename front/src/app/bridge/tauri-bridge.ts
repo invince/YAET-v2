@@ -76,6 +76,11 @@ export interface SerialPtyOpenRequest extends PtyOpenRequest {
   profileName?: string | null;
 }
 
+export interface WinrmPtyOpenRequest extends PtyOpenRequest {
+  profileId?: string | null;
+  profileName?: string | null;
+}
+
 export interface SshProfileInfo {
   id: string;
   name: string;
@@ -92,6 +97,7 @@ export interface YaetBridge {
     openSsh(request: SshPtyOpenRequest, onEvent: (event: PtyEvent) => void): Promise<void>;
     openTelnet(request: TelnetPtyOpenRequest, onEvent: (event: PtyEvent) => void): Promise<void>;
     openSerial(request: SerialPtyOpenRequest, onEvent: (event: PtyEvent) => void): Promise<void>;
+    openWinrm(request: WinrmPtyOpenRequest, onEvent: (event: PtyEvent) => void): Promise<void>;
     write(id: string, data: string): Promise<void>;
     resize(id: string, cols: number, rows: number): Promise<void>;
     close(id: string): Promise<boolean>;
@@ -351,7 +357,7 @@ function detectPlatform(): string {
 }
 
 async function openPtyChannel(
-  command: 'pty_open' | 'ssh_pty_open' | 'telnet_pty_open' | 'serial_pty_open',
+  command: 'pty_open' | 'ssh_pty_open' | 'telnet_pty_open' | 'serial_pty_open' | 'winrm_pty_open',
   request: PtyOpenRequest | SshPtyOpenRequest | TelnetPtyOpenRequest | SerialPtyOpenRequest,
   onEvent: (event: PtyEvent) => void,
 ): Promise<void> {
@@ -410,6 +416,9 @@ const pty = {
   },
   async openSerial(request: SerialPtyOpenRequest, onEvent: (event: PtyEvent) => void): Promise<void> {
     await openPtyChannel('serial_pty_open', request, onEvent);
+  },
+  async openWinrm(request: WinrmPtyOpenRequest, onEvent: (event: PtyEvent) => void): Promise<void> {
+    await openPtyChannel('winrm_pty_open', request, onEvent);
   },
 
   async write(id: string, data: string): Promise<void> {
@@ -550,6 +559,42 @@ function openTelnetCompat(payload: Record<string, any>): void {
     });
 }
 
+function openWinrmCompat(payload: Record<string, any>): void {
+  const id = String(payload['id'] ?? '');
+  if (!id) return;
+  const decoder = new TextDecoder();
+  const config = (payload['config'] ?? {}) as Record<string, any>;
+  const request: WinrmPtyOpenRequest = {
+    id,
+    cols: Number(payload['cols']) || 80,
+    rows: Number(payload['rows']) || 24,
+    profileId: payload['profileId'] ?? config['profileId'] ?? null,
+    profileName: payload['profileName'] ?? config['profileName'] ?? null,
+  };
+  let hadError = false;
+  void pty
+    .openWinrm(request, (event) => {
+      if (event.type === 'data') {
+        const text = decoder.decode(base64ToBytes(event.data), { stream: true });
+        emit('terminal.output', { id, data: text });
+      } else if (event.type === 'error') {
+        hadError = true;
+        emit('error', { category: 'winrm', id, error: event.message });
+      } else if (event.type === 'exit') {
+        emit('session.disconnect.terminal.winrm', { id, error: hadError });
+      }
+    })
+    .catch((err) => {
+      const info = asBridgeError(err);
+      emit('error', {
+        category: 'winrm',
+        id,
+        error: info.message,
+        ...(info.code ? { code: info.code } : {}),
+      });
+    });
+}
+
 function openSerialCompat(payload: Record<string, any>): void {
   const id = String(payload['id'] ?? '');
   if (!id) return;
@@ -675,6 +720,15 @@ function compatSend(channel: string, data?: unknown): void {
       break;
     }
     case 'session.close.terminal.telnet': {
+      if (payload['id'] == null) return;
+      void pty.close(String(payload['id'])).catch(() => undefined);
+      break;
+    }
+    case 'session.open.terminal.winrm': {
+      openWinrmCompat(payload);
+      break;
+    }
+    case 'session.close.terminal.winrm': {
       if (payload['id'] == null) return;
       void pty.close(String(payload['id'])).catch(() => undefined);
       break;

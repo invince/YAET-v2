@@ -117,3 +117,23 @@ async fn ssh_metrics_missing_session_returns_error() {
     let err = yaet_ops::pty::ssh_metrics(&state, "nope").await.unwrap_err();
     assert!(err.contains("not found"), "{err}");
 }
+
+#[test]
+fn winrm_term_text_normalizes_lf_without_doubling_crlf() {
+    assert_eq!(yaet_ops::pty::winrm_term_text("a\nb\r\nc\n"), "a\r\nb\r\nc\r\n");
+    assert_eq!(yaet_ops::pty::winrm_term_text("plain"), "plain");
+}
+
+#[tokio::test]
+async fn winrm_pty_open_requires_a_profile_reference() {
+    let state = yaet_ops::pty::PtyState::default();
+    let recorder = Arc::new(yaet_session::SessionRecorderRegistry::new(
+        std::env::temp_dir().join("yaet-winrm-pty-test"),
+    ));
+    let sink: yaet_ops::pty::EventSink = Arc::new(|_| {});
+    let err = yaet_ops::pty::open_winrm(&state, &recorder, "winrm-test".into(), None, None, 80, 24, sink)
+        .await
+        .err()
+        .expect("missing profile reference must fail");
+    assert_eq!(err.code, "PROFILE_REQUIRED");
+}

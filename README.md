@@ -16,7 +16,6 @@ Tauri 2 + Rust rewrite of YAET — **Yet Another Endpoint Toolkit** (v1 keeps it
 
 Known limitations:
 - VNC/RDP use D6 fallback (Rust proxy + WebView decode/render)
-- WinRM interactive terminal bridge not wired (command exec available)
 - AI chat currently exposes 21 shared tools (smaller than v1 chat surface)
 - Plugin sidecar runs as same OS user and network access is not restricted (not a full OS sandbox)
 - Cross-platform e2e/perf verification still being expanded
