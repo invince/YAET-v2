@@ -114,10 +114,24 @@
 - [x] 文档定稿（M8 状态/证据链）：里程碑、parity matrix、plan、`docs/migration/m8-e2e.md` 与 e2e README 对齐
 - [ ] v1 进入维护模式（暂不推进）
 
+## M9 — 移动端（Android → iOS）
+
+> 计划：`docs/m9-mobile-plan.md`（先 Android 后 iOS；同一 Rust 内核 + 同一 Angular 前端 + Tauri 2 mobile 壳）。
+
+- [ ] M9.0 可移植性 spike：`tauri android init`、`cargo ndk` 交叉编译 crate 图、PTY/git/sidecar 三条结论 → `docs/migration/m9-spike.md`
+- [ ] M9.1 Android MVP：沙箱配置目录 + FileKeyring、SSH 终端、SFTP/SCP、响应式 UI + 终端键盘条、APK 可构建
+- [ ] M9.2 Android 完整功能：VNC/RDP（触控）、Telnet/FTP/SMB/WinRM、隧道（前台）、云同步（git2 或 HTTP）、通知/生物解锁
+- [ ] M9.3 Android 发布：CI 出 APK、签名、版本渠道、adb 冒烟 + 真机手测清单
+- [ ] M9.4 iOS MVP：macOS/Xcode、Keychain、WKWebView、Documents 导入、本地网络权限、SSH/SFTP + VNC/RDP
+- [ ] M9.5 iOS 发布：CI 编译校验、签名/TestFlight、隐私清单与审核说明
+
+移动端第一版不做：本地 PTY 终端（Android 沙箱限制）、外部插件 sidecar、串口、WinRM 交互终端、桌面托盘/菜单/快捷键、MCP/ACP/CLI headless。
+
 ## 当前结论
 
-- **M0–M4 基本完成**；M0 仍缺 Windows/macOS 真机手测与干净环境基线。
+- **M0–M4 基本完成/已收尾**；M0 已收尾（性能基线在 `docs/perf-baseline.json`，Windows 真壳 e2e 自动化；macOS 真机手测留在 M8）。
 - **M5 基本完成**，缺口是 WinRM 交互终端桥与插件连接器。
 - **M6 完成并记录 D6 退路例外**，剩余的是非阻塞的对比基准。
 - **M7 代码与发布完成**，`yaet2-v8.3.0` 四平台产物已发布；缺实机安装/更新演练、macOS 公证、Windows WebView2 检测。
 - **M8 进行中**：插件运行时/SDK、同机性能基线与 CI 门禁、三平台 e2e（Linux/Windows 真壳 + macOS Playwright mock-shell）、首批安全回归/文档定稿已落地；Beta 发布演练、macOS/Windows 真机手测清单、GPU/跨平台性能复测仍待做；v1 维护模式暂不推进。
+- **M9 计划中**：移动端 Android → iOS，见 `docs/m9-mobile-plan.md`。
