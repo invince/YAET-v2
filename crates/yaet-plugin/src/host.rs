@@ -446,7 +446,12 @@ impl PluginHost {
                 );
             }
         };
-        scan(&bundled, PluginSource::Bundled);
+        // `src-tauri` wires both paths; when they are the same directory the
+        // bundled pass would own every installed plugin (source "bundled",
+        // no enable gate, never registered as an external profile type).
+        if bundled != external_dir {
+            scan(&bundled, PluginSource::Bundled);
+        }
         scan(&external_dir, PluginSource::External);
     }
 

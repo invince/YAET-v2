@@ -215,6 +215,26 @@ fn disabled_external_plugin_is_not_reachable_until_enabled() {
 }
 
 #[test]
+fn same_directory_for_bundled_and_external_stays_external() {
+    // src-tauri used to pass the user's plugins dir as *both* the bundled and
+    // the external directory. discover() scans bundled first, so every installed
+    // plugin was reported as bundled: no enable toggle in Settings, and the
+    // merged manifest said source "bundled", so the renderer never registered
+    // it as an external plugin and its profile type was missing from the new
+    // profile dropdown (WebDAV / S3 example plugins).
+    let tmp = tempfile::tempdir().unwrap();
+    let plugins = tmp.path().join("plugins");
+    setup_plugin_dir(tmp.path(), "ext", true);
+    let host = PluginHost::new(&plugins, &plugins).with_idle_reap(None);
+    host.discover();
+    let info = host.list().into_iter().find(|p| p.id == "ext").unwrap();
+    assert_eq!(info.source, "external");
+    assert!(info.enabled);
+    assert!(info.sandboxed);
+    assert_eq!(host.merged_manifest()["plugins"]["ext"]["source"], "external");
+}
+
+#[test]
 fn enable_pins_manifest_and_frontend_and_reloads() {
     if which("python3").is_none() {
         return;
