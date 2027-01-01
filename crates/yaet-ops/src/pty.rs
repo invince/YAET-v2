@@ -14,16 +14,16 @@ use base64::Engine;
 use serde::Serialize;
 use serde_json::{json, Value};
 use yaet_connectors::{
-    list_serial_ports, LocalPty, PtyOptions, SerialConfig, SerialEvent, SerialPty, SshClient,
-    SshConfig, SshConnection, SshPty, SshPtyEvent, SshPtyOptions, TelnetConfig, TelnetEvent,
-    TelnetPty, TrustedHostKey,
+    list_serial_ports, winrm::WinrmExecConfig, winrm::WinrmSession, LocalPty, PtyOptions,
+    SerialConfig, SerialEvent, SerialPty, SshClient, SshConfig, SshConnection, SshPty,
+    SshPtyEvent, SshPtyOptions, TelnetConfig, TelnetEvent, TelnetPty, TrustedHostKey,
 };
 use yaet_core::{KnownHosts, YaetEnv};
 use yaet_keyring::resolve_master_key;
 use yaet_session::SessionRecorderRegistry;
 use yaet_tools::{
     resolve_serial_profile_by_ref, resolve_ssh_profile_by_ref, resolve_telnet_profile_by_ref,
-    ToolContext,
+    resolve_winrm_profile_by_ref, ToolContext,
 };
 
 use crate::{SshCommandError, TrustOnceInput};
@@ -49,6 +49,28 @@ enum PtyKind {
     Ssh(SshPty),
     Telnet(TelnetPty),
     Serial(SerialPty),
+    Winrm(WinrmPty),
+}
+
+/// WinRM has no PTY: this is a line-mode terminal. Keystrokes are echoed and
+/// buffered here, and each Enter sends the line as a PowerShell command over
+/// WinRM and writes stdout/stderr back (see `open_winrm`).
+struct WinrmPty {
+    input: tokio::sync::mpsc::UnboundedSender<String>,
+}
+
+impl WinrmPty {
+    fn write(&self, data: &[u8]) -> bool {
+        self.input
+            .send(String::from_utf8_lossy(data).into_owned())
+            .is_ok()
+    }
+    fn close(&self) {}
+}
+
+/// Terminal output needs CRLF; WinRM returns LF or CRLF.
+pub fn winrm_term_text(text: &str) -> String {
+    text.replace("\r\n", "\n").replace('\n', "\r\n")
 }
 
 #[derive(Clone, Serialize)]
@@ -183,6 +205,9 @@ pub fn write(state: &PtyState, id: &str, data: String) -> Result<(), String> {
         PtyKind::Serial(pty) => {
             if pty.write(data.into_bytes()) { Ok(()) } else { Err("serial pty write failed".into()) }
         }
+        PtyKind::Winrm(pty) => {
+            if pty.write(data.as_bytes()) { Ok(()) } else { Err("winrm pty write failed".into()) }
+        }
     }
 }
 
@@ -197,8 +222,8 @@ pub fn resize(state: &PtyState, id: &str, cols: u16, rows: u16) -> Result<(), St
         PtyKind::Ssh(pty) => {
             if pty.resize(cols as u32, rows as u32) { Ok(()) } else { Err("ssh pty resize failed".into()) }
         }
-        // Telnet and serial have no PTY resize; v1 treated resize as a no-op.
-        PtyKind::Telnet(_) | PtyKind::Serial(_) => Ok(()),
+        // Telnet, serial and WinRM have no PTY resize; v1 treated resize as a no-op.
+        PtyKind::Telnet(_) | PtyKind::Serial(_) | PtyKind::Winrm(_) => Ok(()),
     }
 }
 
@@ -221,6 +246,7 @@ pub fn close(
                 PtyKind::Ssh(pty) => pty.close(),
                 PtyKind::Telnet(pty) => pty.close(),
                 PtyKind::Serial(pty) => pty.close(),
+                PtyKind::Winrm(pty) => pty.close(),
             }
             if let Some(connection) = entry.connection {
                 tokio::spawn(async move { connection.close().await; });
@@ -676,4 +702,147 @@ mod metrics_error_tests {
         assert_eq!(err, "session is not an SSH session");
         let _ = close(&state, &recorder, "local-1");
     }
+}
+
+/// Open a line-mode WinRM terminal: connects, prints a banner, then runs each
+/// entered line as a PowerShell command and prints the result. Ctrl+C clears
+/// the line, Ctrl+D disconnects.
+pub async fn open_winrm(
+    state: &PtyState,
+    recorder: &Arc<SessionRecorderRegistry>,
+    id: String,
+    profile_id: Option<String>,
+    profile_name: Option<String>,
+    _cols: u16,
+    _rows: u16,
+    on_event: EventSink,
+) -> Result<(), SshCommandError> {
+    ensure_free(state, &id)?;
+    let ctx = context();
+    let reference = profile_id
+        .clone()
+        .filter(|s| !s.is_empty())
+        .or(profile_name.clone().filter(|s| !s.is_empty()))
+        .ok_or_else(|| {
+            SshCommandError::plain("PROFILE_REQUIRED", "provide profileId or profileName")
+        })?;
+    let config = resolve_winrm_profile_by_ref(&reference, &ctx)
+        .map_err(|e| SshCommandError::plain(e.code, e.message))?;
+    let session = WinrmSession::connect(&WinrmExecConfig {
+        host: config.host.clone(),
+        port: config.port as u16,
+        username: config.username.clone(),
+        password: config.password.clone(),
+        use_https: config.use_https,
+    })
+    .map_err(|e| SshCommandError::plain(e.code, e.message))?;
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<String>();
+    state
+        .sessions
+        .lock()
+        .map_err(|_| SshCommandError::plain("INTERNAL", "pty state poisoned"))?
+        .insert(
+            id.clone(),
+            PtyEntry {
+                kind: PtyKind::Winrm(WinrmPty { input: tx }),
+                connection: None,
+                metrics: Mutex::new(MetricsCpuState::default()),
+            },
+        );
+
+    let label = config.label();
+    let target = format!("{}:{}", config.host, config.port);
+    let run_state = state.clone();
+    let thread_id = id.clone();
+    let recorder_registry = Arc::clone(recorder);
+    tokio::spawn(async move {
+        let mut had_error = false;
+        let push = |text: &str| {
+            recorder_registry.output(&thread_id, text);
+            on_event(PtyEvent::Data {
+                data: base64::engine::general_purpose::STANDARD.encode(text.as_bytes()),
+            });
+        };
+        push(&format!(
+            "WinRM line mode -> {label} ({target})\r\nEach line runs as a PowerShell command. Ctrl+C clears the line, Ctrl+D disconnects.\r\nPS> "
+        ));
+        let mut line = String::new();
+        let mut after_cr = false;
+        let mut quit = false;
+        while let Some(chunk) = rx.recv().await {
+            for ch in chunk.chars() {
+                if after_cr && ch == '\n' {
+                    after_cr = false;
+                    continue;
+                }
+                after_cr = false;
+                match ch {
+                    '\r' | '\n' => {
+                        if ch == '\r' {
+                            after_cr = true;
+                        }
+                        push("\r\n");
+                        let command = line.trim().to_string();
+                        line.clear();
+                        if !command.is_empty() {
+                            match session.run_powershell(&command).await {
+                                Ok(out) => {
+                                    let mut text = String::new();
+                                    if !out.stdout.is_empty() {
+                                        text.push_str(&winrm_term_text(&out.stdout));
+                                        if !text.ends_with("\r\n") {
+                                            text.push_str("\r\n");
+                                        }
+                                    }
+                                    if !out.stderr.is_empty() {
+                                        text.push_str(&winrm_term_text(&out.stderr));
+                                        if !text.ends_with("\r\n") {
+                                            text.push_str("\r\n");
+                                        }
+                                    }
+                                    if text.is_empty() {
+                                        text = format!("(exit {})\r\n", out.exit_code);
+                                    }
+                                    push(&text);
+                                }
+                                Err(err) => {
+                                    had_error = true;
+                                    push(&format!("{err}\r\n"));
+                                }
+                            }
+                        }
+                        push("PS> ");
+                    }
+                    '\x7f' | '\x08' => {
+                        if line.pop().is_some() {
+                            push("\x08 \x08");
+                        }
+                    }
+                    '\x03' => {
+                        line.clear();
+                        push("^C\r\nPS> ");
+                    }
+                    '\x04' => quit = true,
+                    c if (c as u32) >= 0x20 => {
+                        line.push(c);
+                        push(&c.to_string());
+                    }
+                    _ => {}
+                }
+                if quit {
+                    break;
+                }
+            }
+            if quit {
+                break;
+            }
+        }
+        push("\r\n");
+        recorder_registry.stop(&thread_id);
+        on_event(PtyEvent::Exit {
+            code: Some(if had_error { 1 } else { 0 }),
+        });
+        remove_session(&run_state, &thread_id);
+    });
+    Ok(())
 }

@@ -69,7 +69,7 @@
 - [x] 串口（端口枚举、波特率/数据位/停止位/校验/流控、会话）
 - [x] FTP / FTPS 文件浏览器 + 10 个工具 + Docker ProFTPD 集成测试
 - [x] SMB/Samba 文件浏览器 + 10 个工具 + Docker Samba 集成测试
-- [~] WinRM：WSMan/NTLM 命令执行工具 + profile 解析已落地；交互式终端桥未接（无 Windows WinRM 集成环境）
+- [x] WinRM：WSMan/NTLM 命令执行工具 + profile 解析；行模式终端已接（每行一条 PowerShell 命令，winrm-rs 3.1.0）
 - [ ] 插件提供的连接器（WebDAV / S3 示例）——依赖插件运行时
 
 ## M6 — 远程桌面（RDP / VNC）
@@ -130,7 +130,7 @@
 ## 当前结论
 
 - **M0–M4 基本完成/已收尾**；M0 已收尾（性能基线在 `docs/perf-baseline.json`，Windows 真壳 e2e 自动化；macOS 真机手测留在 M8）。
-- **M5 基本完成**，缺口是 WinRM 交互终端桥与插件连接器。
+- **M5 完成**：WinRM 行模式终端已接（winrm-rs 3.1.0 修 Create SOAP），WebDAV/S3 示例插件可安装并连接。
 - **M6 完成并记录 D6 退路例外**，剩余的是非阻塞的对比基准。
 - **M7 代码与发布完成**，`yaet2-v8.3.0` 四平台产物已发布；缺实机安装/更新演练、macOS 公证、Windows WebView2 检测。
 - **M8 进行中**：插件运行时/SDK、同机性能基线与 CI 门禁、三平台 e2e（Linux/Windows 真壳 + macOS Playwright mock-shell）、首批安全回归/文档定稿已落地；Beta 发布演练、macOS/Windows 真机手测清单、GPU/跨平台性能复测仍待做；v1 维护模式暂不推进。

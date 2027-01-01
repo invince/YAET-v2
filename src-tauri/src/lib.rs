@@ -922,6 +922,53 @@ async fn telnet_pty_open_inner(
     .await
 }
 
+async fn winrm_pty_open_inner(
+    id: String,
+    profile_id: Option<String>,
+    profile_name: Option<String>,
+    cols: u16,
+    rows: u16,
+    on_event: Channel<PtyEvent>,
+    state: State<'_, yaet_ops::pty::PtyState>,
+    recorder: State<'_, RecorderState>,
+    _app: AppHandle,
+) -> Result<(), SshCommandError> {
+    let sink: yaet_ops::pty::EventSink = Arc::new(move |event: PtyEvent| {
+        let _ = on_event.send(event);
+    });
+    yaet_ops::pty::open_winrm(
+        &state,
+        &recorder.registry,
+        id,
+        profile_id,
+        profile_name,
+        cols,
+        rows,
+        sink,
+    )
+    .await
+}
+
+#[tauri::command]
+async fn winrm_pty_open(
+    id: String,
+    profile_id: Option<String>,
+    profile_name: Option<String>,
+    cols: u16,
+    rows: u16,
+    on_event: Channel<PtyEvent>,
+    state: State<'_, yaet_ops::pty::PtyState>,
+    recorder: State<'_, RecorderState>,
+    app: AppHandle,
+) -> Result<(), SshCommandError> {
+    crate::audit::run_command::<_, _, (), SshCommandError>(
+        "session.open.terminal.winrm",
+        serde_json::json!({ "id": id, "profile_id": profile_id, "profile_name": profile_name, "cols": cols, "rows": rows }),
+        move || async move { winrm_pty_open_inner(id, profile_id, profile_name, cols, rows, on_event, state, recorder, app).await },
+    )
+    .await
+}
+
 #[tauri::command]
 async fn telnet_pty_open(
     id: String,
@@ -2131,6 +2178,7 @@ pub fn run() {
             pty_open,
             ssh_pty_open,
             telnet_pty_open,
+            winrm_pty_open,
             serial_pty_open,
             serial_list_ports,
             pty_write,
