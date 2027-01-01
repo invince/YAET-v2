@@ -47,7 +47,19 @@ done
 echo -e "${BLUE}Starting installation of ${APP_NAME}...${NC}"
 echo "Fetching release information from GitHub (${CHANNEL} channel)..."
 # /releases/latest skips prereleases, so list releases and filter locally.
-LIST_JSON=$(curl -fsSL "https://api.github.com/repos/${REPO}/releases?per_page=20") || true
+# Authenticate when GITHUB_TOKEN is set: the unauthenticated API is limited to
+# 60 requests/hour per IP, which a shared/NAT address can exhaust.
+API_AUTH=()
+if [ -n "${GITHUB_TOKEN:-}" ]; then
+  API_AUTH=(-H "Authorization: Bearer ${GITHUB_TOKEN}")
+fi
+LIST_JSON=$(curl -fsSL "${API_AUTH[@]}" "https://api.github.com/repos/${REPO}/releases?per_page=20") || true
+
+if ! printf '%s' "$LIST_JSON" | grep -q '"tag_name"'; then
+  echo -e "${RED}Error: could not fetch the release list from GitHub.${NC}"
+  echo "If this is an API rate limit, retry with a token: GITHUB_TOKEN=... bash install.sh"
+  exit 1
+fi
 
 if command -v python3 >/dev/null 2>&1; then
   TAG=$(printf '%s' "$LIST_JSON" | python3 -c '
@@ -79,7 +91,7 @@ if [ -z "$TAG" ]; then
   exit 1
 fi
 
-RELEASE_JSON=$(curl -fsSL "https://api.github.com/repos/${REPO}/releases/tags/${TAG}") || true
+RELEASE_JSON=$(curl -fsSL "${API_AUTH[@]}" "https://api.github.com/repos/${REPO}/releases/tags/${TAG}") || true
 
 if echo "$RELEASE_JSON" | grep -q '"message":[[:space:]]*"Not Found"'; then
   echo -e "${RED}Error: release ${TAG} not found for ${REPO}.${NC}"
