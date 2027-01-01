@@ -2,8 +2,9 @@ name: Release
 
 # Single-repo release: source tags stay in YAET-v2, binaries + latest.json
 # are published as GitHub Release assets on the same repo. The tag convention
-# is `yaet2-v<semver>` (e.g. `yaet2-v0.1.0`, `yaet2-v0.1.0-beta.1`); a tag
-# containing `-` is published as a prerelease (beta channel).
+# is `yaet2-v<semver>` (e.g. `yaet2-v8.3.0`, `yaet2-v8.3.0-beta.1`); only a
+# prerelease *suffix* on the version (the part after `yaet2-v`) makes the
+# release a prerelease — the `yaet2-v` prefix itself always contains a '-'.
 #
 # Required repository secrets:
 #   TAURI_SIGNING_PRIVATE_KEY          (contents of the updater private key)
@@ -103,6 +104,20 @@ jobs:
             c.plugins.updater.pubkey = process.env.TAURI_SIGNING_PUBKEY;
             fs.writeFileSync(p, JSON.stringify(c, null, 2) + '\n');
           "
+      - name: Detect prerelease
+        id: prerelease
+        shell: bash
+        run: |
+          set -euo pipefail
+          TAG="${{ github.event.inputs.tag || github.ref_name }}"
+          VER="${TAG#yaet2-v}"
+          if [[ "$VER" == *-* ]]; then
+            echo "prerelease=true" >> "$GITHUB_OUTPUT"
+            echo "$TAG: prerelease (version $VER has a prerelease suffix)"
+          else
+            echo "prerelease=false" >> "$GITHUB_OUTPUT"
+            echo "$TAG: stable release (version $VER)"
+          fi
       - name: Build and publish
         uses: tauri-apps/tauri-action@v0
         env:
@@ -114,7 +129,7 @@ jobs:
           releaseName: 'YAET2 ${{ github.event.inputs.tag || github.ref_name }}'
           releaseBody: 'YAET2 release ${{ github.event.inputs.tag || github.ref_name }} (updater endpoint: latest.json)'
           releaseDraft: false
-          prerelease: ${{ contains(github.event.inputs.tag || github.ref_name, '-') }}
+          prerelease: ${{ steps.prerelease.outputs.prerelease == 'true' }}
           includeUpdaterJson: true
           updaterJsonPreferNsis: true
           args: --target ${{ matrix.target }} --bundles ${{ matrix.bundles }}

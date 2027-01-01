@@ -113,12 +113,11 @@
     "AI_RESET_USAGE": "重置用量",
     "AI_CROSS_SESSION_ACCESS": "访问所有终端会话",
     "ADD_NEW_GROUP": "添加新组",
-    "PLUGINS": "插件",
     "LOADED_PLUGINS": "已加载的插件",
     "NO_PLUGINS": "没有加载的插件",
     "DISABLED": "已禁用",
     "PLUGIN_INSTALL": "安装示例插件",
-    "PLUGIN_INSTALL_DESC": "以下示例随应用内置在 ext-plugins-example/ 中。勾选要安装到 ~/.yaet/plugins/ 的插件。",
+    "PLUGIN_INSTALL_DESC": "以下示例随应用内置。勾选要安装到 {dir} 的插件。",
     "PLUGIN_SELECT_ALL": "全选",
     "PLUGIN_ALL_INSTALLED": "所有示例插件均已安装。",
     "PLUGIN_LOADING": "加载中…",
@@ -141,7 +140,8 @@
     "PLUGIN_STATUS_DISABLED": "已禁用",
     "PLUGIN_DISABLED_HINT": "该插件已禁用：后端不会启动，也不会出现在新建连接的插件类型里。点 Enable 才会信任并加载它。",
     "PLUGIN_RUNNING_HINT": "后端正在运行。空闲一段时间后会自动停止，下次使用时再拉起。",
-    "PLUGIN_ENABLED_TRUST": "{name} 已启用 —— 其后端现在拥有与应用相同的权限。"
+    "PLUGIN_ENABLED_TRUST": "{name} 已启用 —— 其后端现在拥有与应用相同的权限。",
+    "PLUGIN_NO_EXAMPLES": "未找到内置示例插件。"
   },
   "LANGUAGES": {
     "EN": "English",

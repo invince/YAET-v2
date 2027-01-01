@@ -54,7 +54,7 @@
     "REMOTE_DESKTOP_SETTINGS": "Bureau à distance",
     "APPLICATION": "Application",
     "SECURITY": "Sécurité",
-    "PLUGINS": "Extensions",
+    "PLUGINS": "Plugins",
     "PLUGIN_IDLE_REAP_SECONDS": "Libération après inactivité (secondes)",
     "PLUGIN_IDLE_REAP_HINT": "Arrête un backend d’extension après une inactivité complète de cette durée. 0 désactive. Il est relancé à la prochaine utilisation.",
     "APP_VERSION": "Version de l'application",
@@ -113,12 +113,11 @@
     "AI_RESET_USAGE": "Réinitialiser l’utilisation",
     "AI_CROSS_SESSION_ACCESS": "Accéder à tous les terminaux",
     "ADD_NEW_GROUP": "Ajouter un nouveau groupe",
-    "PLUGINS": "Plugins",
     "LOADED_PLUGINS": "Plugins chargés",
     "NO_PLUGINS": "Aucun plugin chargé",
     "DISABLED": "Désactivé",
     "PLUGIN_INSTALL": "Installer les plugins d'exemple",
-    "PLUGIN_INSTALL_DESC": "Ces exemples sont fournis avec l'application dans ext-plugins-example/. Choisissez ceux à installer dans ~/.yaet/plugins/.",
+    "PLUGIN_INSTALL_DESC": "Ces exemples sont fournis avec l'application. Choisissez ceux à installer dans {dir}.",
     "PLUGIN_SELECT_ALL": "Tout sélectionner",
     "PLUGIN_ALL_INSTALLED": "Tous les plugins d'exemple sont déjà installés.",
     "PLUGIN_LOADING": "Chargement…",
@@ -141,7 +140,8 @@
     "PLUGIN_STATUS_DISABLED": "Désactivé",
     "PLUGIN_DISABLED_HINT": "Cette extension est désactivée : son backend ne démarre jamais et elle n’apparaît pas comme type de profil. Cliquez sur Activer pour lui faire confiance et le charger.",
     "PLUGIN_RUNNING_HINT": "Le backend est en cours d’exécution. Il est arrêté après une période d’inactivité puis relancé à l’usage suivant.",
-    "PLUGIN_ENABLED_TRUST": "{name} enabled — its backend now runs with the app's privileges."
+    "PLUGIN_ENABLED_TRUST": "{name} enabled — its backend now runs with the app's privileges.",
+    "PLUGIN_NO_EXAMPLES": "Aucun plugin d'exemple n'est fourni avec cette version."
   },
   "LANGUAGES": {
     "EN": "English",

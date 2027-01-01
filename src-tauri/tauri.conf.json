@@ -38,7 +38,10 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ],
-    "createUpdaterArtifacts": true
+    "createUpdaterArtifacts": true,
+    "resources": {
+      "../ext-plugins-example": "ext-plugins-example"
+    }
   },
   "plugins": {
     "updater": {

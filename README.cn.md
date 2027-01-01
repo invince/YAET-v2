@@ -121,7 +121,7 @@ $env:YAET2_CHANNEL = 'beta'; irm https://raw.githubusercontent.com/invince/YAET-
 - **后端**：sidecar 可执行进程（stdio JSON-RPC 协议 v1），按需启动，空闲回收。
 - **前端**：沙箱化 `yaet-plugin://` iframe UI，通过 `plugins.rpc` / `window.electronAPI` 桥接，并按 manifest 声明的通道做校验。
 - **安全模型 / 威胁模型**：manifest hash 固定、前端代码 hash 固定、声明式 IPC 通道校验、crown-jewel/effect gate、进程隔离。sidecar 仍以同一 OS 用户运行，且网络访问不做限制，因此这**不是**完整的 OS 沙箱；安装/启用插件仍是信任决策。
-- **示例**：`ext-plugins-example/webdav-file-explorer`、`ext-plugins-example/s3-file-explorer`、`ext-plugins-example/spice-remote-desktop`。
+- **示例**：`ext-plugins-example/webdav-file-explorer`、`ext-plugins-example/s3-file-explorer`（随应用打包，在 设置 → 插件 → 安装示例插件 里安装）。
 
 安装外置插件：把插件目录放到 `<configDir>/plugins/<plugin-id>/`，然后在应用里启用：
 

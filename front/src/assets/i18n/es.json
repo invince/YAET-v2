@@ -54,7 +54,7 @@
     "REMOTE_DESKTOP_SETTINGS": "Escritorio remoto",
     "APPLICATION": "Aplicación",
     "SECURITY": "Seguridad",
-    "PLUGINS": "Complementos",
+    "PLUGINS": "Plugins",
     "PLUGIN_IDLE_REAP_SECONDS": "Liberación por inactividad (segundos)",
     "PLUGIN_IDLE_REAP_HINT": "Detiene un backend de complemento tras estar completamente inactivo este tiempo. 0 lo desactiva. Se vuelve a iniciar en el próximo uso.",
     "APP_VERSION": "Versión de la aplicación",
@@ -113,12 +113,11 @@
     "AI_RESET_USAGE": "Reiniciar uso",
     "AI_CROSS_SESSION_ACCESS": "Acceder a todas las terminales",
     "ADD_NEW_GROUP": "Agregar nuevo grupo",
-    "PLUGINS": "Plugins",
     "LOADED_PLUGINS": "Plugins cargados",
     "NO_PLUGINS": "No hay plugins cargados",
     "DISABLED": "Deshabilitado",
     "PLUGIN_INSTALL": "Instalar plugins de ejemplo",
-    "PLUGIN_INSTALL_DESC": "Estos ejemplos vienen con la app en ext-plugins-example/. Elija cuáles instalar en ~/.yaet/plugins/.",
+    "PLUGIN_INSTALL_DESC": "Estos ejemplos vienen con la app. Elija cuáles instalar en {dir}.",
     "PLUGIN_SELECT_ALL": "Seleccionar todo",
     "PLUGIN_ALL_INSTALLED": "Todos los plugins de ejemplo ya están instalados.",
     "PLUGIN_LOADING": "Cargando…",
@@ -141,7 +140,8 @@
     "PLUGIN_STATUS_DISABLED": "Desactivado",
     "PLUGIN_DISABLED_HINT": "Este plugin está desactivado: su backend nunca se inicia y no aparece como tipo de perfil. Pulsa Activar para confiar en él y cargarlo.",
     "PLUGIN_RUNNING_HINT": "El backend está en ejecución. Se detiene tras un periodo de inactividad y se relanza en el siguiente uso.",
-    "PLUGIN_ENABLED_TRUST": "{name} enabled — its backend now runs with the app's privileges."
+    "PLUGIN_ENABLED_TRUST": "{name} enabled — its backend now runs with the app's privileges.",
+    "PLUGIN_NO_EXAMPLES": "No hay plugins de ejemplo incluidos en esta versión."
   },
   "LANGUAGES": {
     "EN": "English",

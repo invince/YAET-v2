@@ -123,7 +123,7 @@ $env:YAET2_CHANNEL = 'beta'; irm https://raw.githubusercontent.com/invince/YAET-
 - **Backend**: sidecar executable process (stdio JSON-RPC protocol v1), started on demand and reaped when idle.
 - **Frontend**: sandboxed `yaet-plugin://` iframe UI, bridged through `plugins.rpc` / `window.electronAPI` with manifest-declared channel gating.
 - **Safety model / threat model**: manifest hash pinning, frontend code hash pinning, declared IPC channel checks, crown-jewel/effect gates, and process isolation. The sidecar runs as the same OS user and network access is not restricted, so this is **not** a full OS sandbox. Installing/enabling a plugin is still a trust decision.
-- **Examples**: `ext-plugins-example/webdav-file-explorer`, `ext-plugins-example/s3-file-explorer`, `ext-plugins-example/spice-remote-desktop`.
+- **Examples**: `ext-plugins-example/webdav-file-explorer`, `ext-plugins-example/s3-file-explorer` (bundled with the app; install them from Settings → Plugins → Install Example Plugins).
 
 Install an external plugin by placing its directory under `<configDir>/plugins/<plugin-id>/`, then enabling it in the app:
 

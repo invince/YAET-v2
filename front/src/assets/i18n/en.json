@@ -113,12 +113,11 @@
     "AI_RESET_USAGE": "Reset usage",
     "AI_CROSS_SESSION_ACCESS": "Access all terminal sessions",
     "ADD_NEW_GROUP": "Add new Group",
-    "PLUGINS": "Plugins",
     "LOADED_PLUGINS": "Loaded Plugins",
     "NO_PLUGINS": "No plugins loaded",
     "DISABLED": "Disabled",
     "PLUGIN_INSTALL": "Install Example Plugins",
-    "PLUGIN_INSTALL_DESC": "These examples ship with the app under ext-plugins-example/. Choose which to install into ~/.yaet/plugins/.",
+    "PLUGIN_INSTALL_DESC": "These examples ship with the app. Choose which to install into {dir}.",
     "PLUGIN_SELECT_ALL": "Select all",
     "PLUGIN_ALL_INSTALLED": "All example plugins are already installed.",
     "PLUGIN_LOADING": "Loading…",
@@ -141,7 +140,8 @@
     "PLUGIN_STATUS_DISABLED": "Disabled",
     "PLUGIN_DISABLED_HINT": "This plugin is disabled: its backend never starts and it cannot be used as a profile type. Press Enable to trust and load it.",
     "PLUGIN_RUNNING_HINT": "Backend is running. It is stopped again after being idle for a while and re-started on the next use.",
-    "PLUGIN_ENABLED_TRUST": "{name} enabled — its backend now runs with the app's privileges."
+    "PLUGIN_ENABLED_TRUST": "{name} enabled — its backend now runs with the app's privileges.",
+    "PLUGIN_NO_EXAMPLES": "No example plugins are bundled with this build."
   },
   "LANGUAGES": {
     "EN": "English",
