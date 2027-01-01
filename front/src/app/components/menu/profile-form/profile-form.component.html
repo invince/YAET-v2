@@ -133,8 +133,14 @@
         </app-remote-terminal-profile-form>
       } @else if (getExternalPluginFormElement()) {
         <div class="external-plugin-badge">External Plugin</div>
-        <app-external-plugin-form formControlName="externalPluginForm" [pluginId]="getExternalPluginId()" [pluginFormElement]="getExternalPluginFormElement()" [profileType]="$safeNavigationMigration(form.get('profileType')?.value)">
-        </app-external-plugin-form>
+        <!-- The dialog reuses this slot when another external-plugin profile is
+             selected. Key the host on the plugin id so a new plugin gets a new
+             component + iframe: a reused frame was not reloaded reliably
+             (WebKitGTK kept the previous plugin's document or timed out). -->
+        @for (extPluginId of [getExternalPluginId()]; track extPluginId) {
+          <app-external-plugin-form formControlName="externalPluginForm" [pluginId]="extPluginId" [pluginFormElement]="getExternalPluginFormElement()" [profileType]="$safeNavigationMigration(form.get('profileType')?.value)">
+          </app-external-plugin-form>
+        }
         @if (hasExternalPluginAuth()) {
           <div style="margin-top:12px">
             <app-auth-form formControlName="externalPluginAuth"

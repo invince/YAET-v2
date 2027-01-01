@@ -38,6 +38,29 @@
     window.parent.postMessage(message, '*');
   }
 
+  /**
+   * Form mode only: the shell hides overflow (`html,body{overflow:hidden}`), so
+   * a plugin form taller than the frame was cut off with no way to scroll it.
+   * Report the element's own height (and every later resize) so the host can
+   * grow the iframe to fit — see `plugin:content-height` in the bridge.
+   */
+  function reportContentHeight(element) {
+    var last = 0;
+    function send() {
+      var rect = element.getBoundingClientRect();
+      var height = Math.ceil(rect.height);
+      if (height > 0 && height !== last) {
+        last = height;
+        post({ type: 'plugin:content-height', height: height });
+      }
+    }
+    try {
+      if (typeof ResizeObserver !== 'undefined') new ResizeObserver(send).observe(element);
+      window.addEventListener('resize', send);
+    } catch (e) { /* measurement is best-effort */ }
+    send();
+  }
+
   function fail(message) {
     post({ type: 'plugin:error', message: String(message && message.message || message) });
   }
@@ -110,6 +133,13 @@
     }
     if (data.type === 'plugin:resize') {
       document.documentElement.style.height = data.height + 'px';
+      return;
+    }
+    if (data.type === 'plugin:height-request') {
+      // The host asks again after (re)attaching — a report posted before its
+      // handler was registered would otherwise be lost.
+      var sized = document.querySelector(initPayload.element);
+      if (sized) post({ type: 'plugin:content-height', height: Math.ceil(sized.getBoundingClientRect().height) });
       return;
     }
   });
@@ -194,6 +224,7 @@
       }
       document.body.appendChild(element);
       post({ type: 'plugin:ready', mode: initPayload.mode });
+      if (initPayload.mode === 'form') reportContentHeight(element);
     } catch (e) {
       fail(e);
     }

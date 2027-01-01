@@ -82,11 +82,28 @@ export class ExternalPluginFrameComponent implements AfterViewInit, OnDestroy {
       .then((handle) => {
         this.handle = handle;
         this.observeResize();
-        if (this.mode === 'form') this.forwardFormChanges(handle);
+        if (this.mode === 'form') {
+          this.forwardFormChanges(handle);
+          // A plugin form can be taller than the fixed 180px host; it reports
+          // its own content height so the frame grows instead of clipping the
+          // fields below the fold (the frame document is overflow:hidden).
+          handle.onContentHeight((height) => this.applyFormHeight(height));
+          // Ask once explicitly: a report posted before this handler existed
+          // (the plugin posts right after ready) would otherwise be missed.
+          handle.requestContentHeight();
+        }
       })
       .catch((err: Error) => {
         this.zone.run(() => { this.error = err?.message || String(err); });
       });
+  }
+
+  /** Form mode: size the frame host to the plugin's reported content height. */
+  private applyFormHeight(height: number): void {
+    const hostEl = this.host?.nativeElement;
+    if (!hostEl) return;
+    const clamped = Math.max(120, Math.min(720, height));
+    hostEl.style.height = `${clamped}px`;
   }
 
   /** Read the plugin's form value over the RPC bridge (no DOM access). */
