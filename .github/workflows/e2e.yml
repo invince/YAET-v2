@@ -96,7 +96,14 @@ jobs:
           $major = $version.Split('.')[0]
           Write-Host "Edge $version (major $major)"
           $latest = Invoke-WebRequest -UseBasicParsing "https://msedgedriver.microsoft.com/LATEST_RELEASE_${major}_WINDOWS"
-          $driverVersion = $latest.Content.Trim()
+          # The endpoint answers with application/octet-stream, so PowerShell 7
+          # returns byte[] (Windows PowerShell 5.1 returns a string). Decode it and
+          # strip the UTF-8 BOM + trailing CR/LF; .Content.Trim() on byte[] throws.
+          $latestText = if ($latest.Content -is [byte[]]) { [Text.Encoding]::UTF8.GetString($latest.Content) } else { [string]$latest.Content }
+          $driverVersion = $latestText -replace '[^\d\.]', ''
+          if (-not $driverVersion) {
+            throw "Could not resolve an msedgedriver version for Edge major $major"
+          }
           Write-Host "msedgedriver $driverVersion"
           Invoke-WebRequest -UseBasicParsing "https://msedgedriver.microsoft.com/${driverVersion}/edgedriver_win64.zip" -OutFile edgedriver.zip
           Expand-Archive -Path edgedriver.zip -DestinationPath msedgedriver -Force
