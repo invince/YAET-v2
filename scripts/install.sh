@@ -117,10 +117,19 @@ chmod +x "$TMP_PATH"
 mv -f "$TMP_PATH" "$DOWNLOAD_PATH"
 
 echo "Downloading icon..."
-curl -fsSL "$ICON_URL" -o "$HOME/.local/share/icons/${BINARY_NAME}.png" || true
+# Icons are looked up through the icon theme, so drop the PNG into hicolor
+# (a bare ~/.local/share/icons/yaet2.png is not found by Icon=yaet2 → dock shows a blank tile).
+ICON_DIR="$HOME/.local/share/icons/hicolor/512x512/apps"
+mkdir -p "$ICON_DIR"
+curl -fsSL "$ICON_URL" -o "${ICON_DIR}/${BINARY_NAME}.png" || true
+if command -v gtk-update-icon-cache >/dev/null 2>&1; then
+  gtk-update-icon-cache -f -t "$HOME/.local/share/icons/hicolor" >/dev/null 2>&1 || true
+fi
 
 # Desktop entry: disable WebKitGTK DMA-BUF renderer by default to avoid black
 # windows on some Linux/NVIDIA setups (see README Troubleshooting).
+# StartupWMClass must match the window's WM_CLASS ("yaet2"), otherwise the dock
+# cannot pair the window with the .desktop entry (no icon / duplicate tile).
 echo "Creating desktop entry..."
 cat > "$HOME/.local/share/applications/${BINARY_NAME}.desktop" <<EOF
 [Desktop Entry]
@@ -131,7 +140,7 @@ Type=Application
 Categories=Utility;TerminalEmulator;Network;
 Comment=Yet Another Endpoint Toolkit
 Terminal=false
-StartupWMClass=YAET2
+StartupWMClass=${BINARY_NAME}
 EOF
 
 # CLI convenience symlink
