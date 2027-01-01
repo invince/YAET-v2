@@ -293,6 +293,13 @@ const hostKeyPrompts = new Map<string, any>();
 // Hold those operations until the open settles instead of surfacing a
 // spurious "pty session not found" snackbar.
 const ptyOpenPromises = new Map<string, Promise<void>>();
+/**
+ * Local-pty ids closed on purpose by `session.close.terminal.local`. Closing the
+ * tab kills the shell, so its exit status (commonly 1 / SIGTERM) must not be
+ * reported as an error popup — v1 only reported `error` when the pty failed to
+ * open, never on exit.
+ */
+const locallyClosedPtys = new Set<string>();
 
 async function runAfterPtyOpen(id: string, op: () => Promise<void>): Promise<void> {
   const opening = ptyOpenPromises.get(id);
@@ -612,10 +619,13 @@ function compatSend(channel: string, data?: unknown): void {
             } else if (event.type === 'error') {
               emit('error', { category: 'local', id, error: event.message });
             } else if (event.type === 'exit') {
-              emit('error', {
-                category: 'local',
+              // Closing the tab kills the shell, and a shell can also exit on
+              // its own (`exit`, Ctrl-D). Neither is an error worth a modal —
+              // emit the disconnect channel like ssh/telnet/serial do.
+              const userClosed = locallyClosedPtys.delete(id);
+              emit('session.disconnect.terminal.local', {
                 id,
-                error: `shell exited with code ${event.code ?? 'unknown'}`,
+                error: !userClosed && (event.code ?? 0) !== 0,
               });
             }
           },
@@ -642,7 +652,11 @@ function compatSend(channel: string, data?: unknown): void {
     }
     case 'session.close.terminal.local': {
       if (payload['id'] == null) return;
-      void pty.close(String(payload['id'])).catch(() => undefined);
+      const id = String(payload['id']);
+      locallyClosedPtys.add(id);
+      // Drop the marker if no exit event arrives (close of an already gone pty).
+      setTimeout(() => locallyClosedPtys.delete(id), 15000);
+      void pty.close(id).catch(() => undefined);
       break;
     }
     case 'session.open.terminal.ssh': {
