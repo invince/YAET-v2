@@ -13,8 +13,8 @@
 - [x] Linux WebKitGTK / noVNC / ironrdp-wasm 在 Tauri WebView 的兼容性验证
 - [x] 三平台 CI check + Ubuntu bundle-probe（deb）
 - [x] `tauri-plugin-updater` 签名与发布流程（4 平台 release workflow）
-- [ ] Windows WebView2 / macOS WKWebView 真机手动验证（中文 IME、剪贴板、拖拽）
-- [ ] 干净环境复测 v1 性能基线并填入计划 §1.2
+- [~] Windows WebView2 / macOS WKWebView 真机验证：Windows 真壳 e2e 已自动化（`e2e.yml` `windows-real-shell`，tauri-driver + msedgedriver，固定 `windows-2022` WebView2 131）；macOS 仍为 Playwright mock shell；手动 IME/剪贴板/拖拽 见 M8
+- [x] 干净环境复测 v1 性能基线（`docs/perf-baseline.json`，同机 v1 Electron 42 vs v2 release）
 
 ## M1 — 核心存储、密文、密钥环、v1 导入
 
