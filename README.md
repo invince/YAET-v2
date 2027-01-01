@@ -91,7 +91,6 @@ $env:YAET2_CHANNEL = 'beta'; irm https://raw.githubusercontent.com/invince/YAET-
 ### 🖼️ Remote Desktop
 - **VNC**: Remote desktop access over VNC.
 - **RDP**: Remote Desktop Protocol support.
-- **SPICE (plugin)**: SPICE remote desktop example plugin for KVM/QEMU environments.
 
 ### 🔐 Secrets Management
 - Secure credential storage with encrypted config files (CryptoJS-compatible v0/v1/v2 formats, v2 as current write format).
@@ -154,7 +153,7 @@ crates/yaet-ops/          cloud sync, backup archive, file explorer, tunnels, PT
 crates/yaet-ai/           OpenAI-compatible provider client
 crates/yaet-plugin/       plugin SDK + host: manifest hash/gate, sidecar JSON-RPC, iframe sessions
 crates/yaet-surfaces/     mcp / acp / cli / ai_chat (shared runtime)
-ext-plugins-example/      external plugin examples (WebDAV/S3/SPICE)
+ext-plugins-example/      external plugin examples (WebDAV/S3)
 src-tauri/                Tauri shell: commands, audit wrapper, approval bridge, desktop integration
 front/                    Angular 22 renderer + Tauri IPC bridge + xterm terminal
 integration/              Docker fixtures and Rust integration tests

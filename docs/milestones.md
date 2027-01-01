@@ -70,7 +70,7 @@
 - [x] FTP / FTPS 文件浏览器 + 10 个工具 + Docker ProFTPD 集成测试
 - [x] SMB/Samba 文件浏览器 + 10 个工具 + Docker Samba 集成测试
 - [~] WinRM：WSMan/NTLM 命令执行工具 + profile 解析已落地；交互式终端桥未接（无 Windows WinRM 集成环境）
-- [ ] 插件提供的连接器（WebDAV / S3 / SPICE 示例）——依赖插件运行时
+- [ ] 插件提供的连接器（WebDAV / S3 示例）——依赖插件运行时
 
 ## M6 — 远程桌面（RDP / VNC）
 

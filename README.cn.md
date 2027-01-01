@@ -89,7 +89,6 @@ $env:YAET2_CHANNEL = 'beta'; irm https://raw.githubusercontent.com/invince/YAET-
 ### 🖼️ 远程桌面
 - **VNC**：VNC 远程桌面访问。
 - **RDP**：Remote Desktop Protocol 支持。
-- **SPICE（插件）**：面向 KVM/QEMU 环境的 SPICE 远程桌面插件示例。
 
 ### 🔐 密钥与凭据管理
 - 配置文件加密存储（兼容 CryptoJS v0/v1/v2 格式，当前写入 v2）。
@@ -152,7 +151,7 @@ crates/yaet-ops/          云同步、备份归档、文件浏览器、隧道、
 crates/yaet-ai/           OpenAI 兼容 provider 客户端
 crates/yaet-plugin/       插件 SDK + 宿主：manifest hash/gate、sidecar JSON-RPC、iframe 会话
 crates/yaet-surfaces/     mcp / acp / cli / ai_chat（共享运行时）
-ext-plugins-example/      外置插件示例（WebDAV/S3/SPICE）
+ext-plugins-example/      外置插件示例（WebDAV/S3）
 src-tauri/                Tauri 壳：命令、审计包装、审批桥接、桌面集成
 front/                    Angular 22 前端 + Tauri IPC bridge + xterm 终端
 integration/              Docker fixtures 与 Rust 集成测试
