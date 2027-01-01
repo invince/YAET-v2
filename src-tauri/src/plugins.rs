@@ -33,8 +33,15 @@ impl PluginRuntimeState {
             app: app.clone(),
             secrets_cache: Mutex::new(None),
         });
+        // Bundled plugins come from the generated manifest below, never from a
+        // directory. Passing `<config>/plugins` as the bundled dir too made
+        // discover() treat every installed external plugin as bundled: no
+        // enable toggle in Settings → 插件, `source: "bundled"` in the merged
+        // manifest, so the renderer never registered it as an external plugin
+        // and its profile type (WEBDAV_FILE_EXPLORER / S3_FILE_EXPLORER) was
+        // missing from the "新建配置" type dropdown.
         let host = PluginHost::new(
-            config_dir.join("plugins"),
+            config_dir.join("plugins-bundled"),
             config_dir.join("plugins"),
         )
         .with_host(managed)
