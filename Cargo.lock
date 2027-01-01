@@ -7024,23 +7024,29 @@ dependencies = [
 
 [[package]]
 name = "winrm-rs"
-version = "1.1.2"
+version = "3.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6296df157160d4d327779aad2c45ed189979955282cc52c323fc8a93c0efefb9"
+checksum = "705c519d7ba4319777de56d5294309f6601623bb501fd231829745d258c9ac38"
 dependencies = [
- "base64 0.22.1",
- "hmac 0.13.0",
+ "base64 0.23.1",
+ "http",
+ "hyper-util",
+ "idna",
  "md-5 0.11.0",
  "md4",
+ "quick-xml",
  "rand 0.10.5",
  "reqwest",
  "rustls",
+ "rustls-platform-verifier",
  "secrecy",
  "sha2 0.11.3",
  "subtle",
  "thiserror 2.0.24",
  "tokio",
  "tokio-util",
+ "tower-layer",
+ "tower-service",
  "tracing",
  "uuid",
  "webpki-roots",
