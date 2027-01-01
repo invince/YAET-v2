@@ -55,7 +55,7 @@ if [ -n "${GITHUB_TOKEN:-}" ]; then
 fi
 LIST_JSON=$(curl -fsSL "${API_AUTH[@]}" "https://api.github.com/repos/${REPO}/releases?per_page=20") || true
 
-if ! printf '%s' "$LIST_JSON" | grep -q '"tag_name"'; then
+if [[ "$LIST_JSON" != *'"tag_name"'* ]]; then
   echo -e "${RED}Error: could not fetch the release list from GitHub.${NC}"
   echo "If this is an API rate limit, retry with a token: GITHUB_TOKEN=... bash install.sh"
   exit 1
@@ -69,13 +69,15 @@ releases = [r for r in json.load(sys.stdin) if not r.get("draft")]
 stable = [r for r in releases if not r.get("prerelease")]
 beta = [r for r in releases if r.get("prerelease")]
 pool = (beta or releases) if channel == "beta" else stable
+# The API does not reliably return newest-first, so sort by publish time.
+pool.sort(key=lambda r: r.get("published_at") or r.get("created_at") or "", reverse=True)
 print(pool[0]["tag_name"] if pool else "")
 ' "$CHANNEL")
 elif command -v jq >/dev/null 2>&1; then
   if [ "$CHANNEL" = "beta" ]; then
-    TAG=$(printf '%s' "$LIST_JSON" | jq -r '[.[] | select(.draft|not)][0].tag_name // empty')
+    TAG=$(printf '%s' "$LIST_JSON" | jq -r '[.[] | select(.draft|not)] | sort_by(.published_at) | reverse | .[0].tag_name // empty')
   else
-    TAG=$(printf '%s' "$LIST_JSON" | jq -r '[.[] | select((.draft|not) and (.prerelease|not))][0].tag_name // empty')
+    TAG=$(printf '%s' "$LIST_JSON" | jq -r '[.[] | select((.draft|not) and (.prerelease|not))] | sort_by(.published_at) | reverse | .[0].tag_name // empty')
   fi
 else
   echo -e "${RED}Error: python3 or jq is required to read the release list.${NC}"
@@ -93,7 +95,7 @@ fi
 
 RELEASE_JSON=$(curl -fsSL "${API_AUTH[@]}" "https://api.github.com/repos/${REPO}/releases/tags/${TAG}") || true
 
-if echo "$RELEASE_JSON" | grep -q '"message":[[:space:]]*"Not Found"'; then
+if [[ "$RELEASE_JSON" == *'"message"'*'Not Found'* ]]; then
   echo -e "${RED}Error: release ${TAG} not found for ${REPO}.${NC}"
   echo -e "Check: https://github.com/${REPO}/releases"
   exit 1
