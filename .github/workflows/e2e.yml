@@ -70,7 +70,13 @@ jobs:
           npx playwright test --config front/e2e/mock/playwright.config.ts
 
   windows-real-shell:
-    runs-on: windows-latest
+    # windows-2022, not windows-latest: WebView2 Runtime >= 150 ignores
+    # WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS on elevated hosts (GitHub runners run
+    # as admin), which is how msedgedriver opens the CDP port, so POST /session
+    # hangs/times out on the 2025 image (tauri-apps/wry#1782,
+    # actions/runner-images#14738). windows-2022 still ships WebView2 131.
+    # To move back to windows-latest, run the specs de-elevated (gsudo --integrity Medium).
+    runs-on: windows-2022
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
