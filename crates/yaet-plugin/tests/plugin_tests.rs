@@ -263,6 +263,46 @@ fn enable_pins_manifest_and_frontend_and_reloads() {
 }
 
 #[test]
+fn sidecar_env_drops_bundle_lookup_vars() {
+    // AppRun of an AppImage sets PYTHONHOME/PYTHONPATH/PERLLIB/LD_LIBRARY_PATH
+    // to its mount, where the system python has no stdlib → a `#!/usr/bin/env
+    // python3` sidecar exits before `ready`. The host must spawn sidecars with
+    // a shell-like environment. PERLLIB is used here because leaking
+    // PYTHONHOME in-process would break the python-based sidecars in the other
+    // (concurrently running) tests.
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().join("plugins").join("envcheck");
+    fs::create_dir_all(dir.join("backend")).unwrap();
+    fs::create_dir_all(dir.join("frontend")).unwrap();
+    let manifest = manifest("envcheck");
+    fs::write(
+        dir.join("manifest.json"),
+        serde_json::to_string_pretty(&serde_json::to_value(&manifest).unwrap()).unwrap(),
+    )
+    .unwrap();
+    fs::write(dir.join("frontend").join("index.js"), "").unwrap();
+    let script = dir.join("backend").join("sidecar");
+    fs::write(
+        &script,
+        "#!/bin/sh\nread line\nif [ -n \"$PERLLIB\" ] || [ -n \"$PERL5LIB\" ] || [ -n \"$LD_LIBRARY_PATH\" ]; then\n  echo '{\"t\":\"fatal\",\"error\":{\"code\":\"ENV_LEAK\",\"message\":\"bundle env leaked\"}}'\n  exit 1\nfi\necho '{\"t\":\"ready\"}'\nwhile read line; do :; done\n",
+    )
+    .unwrap();
+    let mut perms = fs::metadata(&script).unwrap().permissions();
+    perms.set_mode(0o755);
+    fs::set_permissions(&script, perms).unwrap();
+
+    std::env::set_var("PERLLIB", "/opt/appimage-mount/usr/lib/perl5");
+    let started =
+        SidecarRuntime::start("envcheck", &manifest, &dir, &script, Arc::new(NoopHost), Duration::from_secs(5));
+    std::env::remove_var("PERLLIB");
+    let runtime = match started {
+        Ok(runtime) => runtime,
+        Err(err) => panic!("sidecar inherited bundle env: {} {}", err.code, err.message),
+    };
+    runtime.stop();
+}
+
+#[test]
 fn rpc_opens_sidecar_and_returns_value() {
     if which("python3").is_none() {
         return;
