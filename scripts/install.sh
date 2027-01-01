@@ -143,6 +143,18 @@ Terminal=false
 StartupWMClass=${BINARY_NAME}
 EOF
 
+# Desktop shortcut: GNOME/KDE only show .desktop files living on the desktop,
+# and GNOME additionally requires the file to be executable and marked trusted.
+DESKTOP_DIR="$( (command -v xdg-user-dir >/dev/null 2>&1 && xdg-user-dir DESKTOP) || echo "$HOME/Desktop")"
+if [ -d "$DESKTOP_DIR" ]; then
+  cp "$HOME/.local/share/applications/${BINARY_NAME}.desktop" "$DESKTOP_DIR/${BINARY_NAME}.desktop"
+  chmod +x "$DESKTOP_DIR/${BINARY_NAME}.desktop"
+  if command -v gio >/dev/null 2>&1; then
+    gio set "$DESKTOP_DIR/${BINARY_NAME}.desktop" metadata::trusted true 2>/dev/null || true
+  fi
+  DESKTOP_SHORTCUT="$DESKTOP_DIR/${BINARY_NAME}.desktop"
+fi
+
 # CLI convenience symlink
 ln -sf "$DOWNLOAD_PATH" "$HOME/.local/bin/${BINARY_NAME}"
 
@@ -150,6 +162,9 @@ echo -e "${GREEN}Installation complete!${NC}"
 echo -e "App:  ${DOWNLOAD_PATH}"
 echo -e "CLI:  ${BINARY_NAME} (e.g. ${BINARY_NAME} mcp, ${BINARY_NAME} doctor)"
 echo -e "${BLUE}Note:${NC} Desktop entry sets WEBKIT_DISABLE_DMABUF_RENDERER=1 to avoid black windows on some Linux/NVIDIA systems."
+if [ -n "${DESKTOP_SHORTCUT:-}" ]; then
+  echo -e "${GREEN}Desktop shortcut:${NC} ${DESKTOP_SHORTCUT}"
+fi
 case ":$PATH:" in
   *":$HOME/.local/bin:"*) ;;
   *) echo -e "${RED}Note: ~/.local/bin is not on your PATH — add it to your shell profile to use '${BINARY_NAME}'.${NC}" ;;
