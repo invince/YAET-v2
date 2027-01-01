@@ -1,0 +1,12 @@
+---
+description: YAET v2 project rules — execution lifecycle, approval queue, credential-blind agent surface, plugin sidecar isolation
+globs: ["**/*.rs", "**/*.ts", "**/*.html"]
+alwaysApply: true
+---
+
+Read [AGENTS.md](../../AGENTS.md) first. It lists the invariants that have tests
+behind them (runtime crates stay Tauri-free, adapters declare intent and
+yaet-exec owns the lifecycle, one approval queue, agent surface takes profiles
+not credentials, deny is a floor, fail closed, plugin sidecars out of process)
+plus the layout, commands and known traps. Keep this file a pointer: one copy of
+the rules, in AGENTS.md.
