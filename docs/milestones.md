@@ -65,12 +65,12 @@
 
 ## M5 — 其他连接器与文件浏览器
 
-- [x] Telnet（协商、NAWS、TTYPE、登录、代理、录制）
+- [x] Telnet（协商、NAWS、TTYPE、登录、代理、录制）；真机 Win11 VM 验证（2027-01-02：MobaXterm 内嵌 telnet 服务端 `.179:23`，`Win11 Telnet` profile 登录后 `hostname` → `DESKTOP-PFBDL4N`）
 - [x] 串口（端口枚举、波特率/数据位/停止位/校验/流控、会话）
 - [x] FTP / FTPS 文件浏览器 + 10 个工具 + Docker ProFTPD 集成测试
 - [x] SMB/Samba 文件浏览器 + 10 个工具 + Docker Samba 集成测试
 - [x] WinRM：WSMan/NTLM 命令执行工具 + profile 解析；行模式终端走 **PSRP 持久 runspace**（psrp-rs 5.1.1，cd/变量跨行保留）+ 表单「安全连接（HTTPS）」开关（useHttps，自动 5985↔5986）；docker mock 集成测试（HTTPS + NTLMv2 + 消息封包）+ 真机 Win11 验证
-- [ ] 插件提供的连接器（WebDAV / S3 示例）——依赖插件运行时
+- [x] 插件提供的连接器（WebDAV / S3 示例）——插件运行时（sidecar）已打通；WebDAV（DSM vault 列目录）与 S3（MinIO 列对象）真机实测通过（2027-01-02，beta.19）
 
 ## M6 — 远程桌面（RDP / VNC）
 
