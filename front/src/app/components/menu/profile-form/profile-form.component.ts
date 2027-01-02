@@ -427,7 +427,8 @@ export class ProfileFormComponent extends IsAChildForm(MenuComponent) implements
   getExternalPluginType(): string {
     const profileType = this.form?.get('profileType')?.value;
     if (profileType?.includes('TELNET')) return 'telnet';
-    if (profileType?.includes('WINRM')) return 'winrm';
+    // The builtin WinRM terminal profile type is WIN_RM_TERMINAL (underscore).
+    if (profileType?.includes('WINRM') || profileType === 'WIN_RM_TERMINAL') return 'winrm';
     return '';
   }
 

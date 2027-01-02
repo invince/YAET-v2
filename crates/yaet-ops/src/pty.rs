@@ -14,7 +14,7 @@ use base64::Engine;
 use serde::Serialize;
 use serde_json::{json, Value};
 use yaet_connectors::{
-    list_serial_ports, winrm::WinrmExecConfig, winrm::WinrmSession, LocalPty, PtyOptions,
+    list_serial_ports, LocalPty, PtyOptions,
     SerialConfig, SerialEvent, SerialPty, SshClient, SshConfig, SshConnection, SshPty,
     SshPtyEvent, SshPtyOptions, TelnetConfig, TelnetEvent, TelnetPty, TrustedHostKey,
 };
@@ -53,8 +53,9 @@ enum PtyKind {
 }
 
 /// WinRM has no PTY: this is a line-mode terminal. Keystrokes are echoed and
-/// buffered here, and each Enter sends the line as a PowerShell command over
-/// WinRM and writes stdout/stderr back (see `open_winrm`).
+/// buffered here, and each Enter runs the line as a PowerShell pipeline in a
+/// persistent PSRP runspace (so `cd`/variables survive) and writes the output
+/// back (see `open_winrm`).
 struct WinrmPty {
     input: tokio::sync::mpsc::UnboundedSender<String>,
 }
@@ -704,9 +705,34 @@ mod metrics_error_tests {
     }
 }
 
-/// Open a line-mode WinRM terminal: connects, prints a banner, then runs each
-/// entered line as a PowerShell command and prints the result. Ctrl+C clears
-/// the line, Ctrl+D disconnects.
+/// Flatten a PSRP pipeline result (all output-bearing streams) into terminal
+/// text, LF-normalised to CRLF.
+fn psrp_result_text(result: &psrp_rs::PipelineResult) -> String {
+    let mut text = String::new();
+    for values in [
+        &result.output,
+        &result.errors,
+        &result.warnings,
+        &result.verbose,
+        &result.debug,
+        &result.information,
+    ] {
+        for value in values {
+            text.push_str(&winrm_term_text(&value.to_string()));
+            if !text.ends_with("\r\n") {
+                text.push_str("\r\n");
+            }
+        }
+    }
+    if text.is_empty() && matches!(result.state, psrp_rs::PipelineState::Failed) {
+        text.push_str("(pipeline failed)\r\n");
+    }
+    text
+}
+
+/// Open a line-mode WinRM terminal backed by one persistent PSRP runspace:
+/// each line is a PowerShell pipeline in the same session, so `cd` and
+/// variables persist. Ctrl+C clears the line, Ctrl+D disconnects.
 pub async fn open_winrm(
     state: &PtyState,
     recorder: &Arc<SessionRecorderRegistry>,
@@ -728,14 +754,29 @@ pub async fn open_winrm(
         })?;
     let config = resolve_winrm_profile_by_ref(&reference, &ctx)
         .map_err(|e| SshCommandError::plain(e.code, e.message))?;
-    let session = WinrmSession::connect(&WinrmExecConfig {
-        host: config.host.clone(),
-        port: config.port as u16,
-        username: config.username.clone(),
-        password: config.password.clone(),
-        use_https: config.use_https,
-    })
-    .map_err(|e| SshCommandError::plain(e.code, e.message))?;
+    let host = config.host.trim().to_string();
+    if host.is_empty() {
+        return Err(SshCommandError::plain(
+            "WINRM_CONNECTION_ERROR",
+            "WinRM host is required",
+        ));
+    }
+    let port = if config.port == 0 {
+        if config.use_https { 5986 } else { 5985 }
+    } else {
+        config.port
+    };
+    let mut winrm_cfg = psrp_rs::WinrmConfig::default();
+    winrm_cfg.port = Some(port as u16);
+    winrm_cfg.use_tls = config.use_https;
+    winrm_cfg.accept_invalid_certs = config.use_https;
+    let credentials = psrp_rs::WinrmCredentials::new(&config.username, &config.password, "");
+    let client = psrp_rs::WinrmClient::new(winrm_cfg, credentials).map_err(|e| {
+        SshCommandError::plain(
+            "WINRM_CONNECTION_ERROR",
+            format!("WinRM client init failed: {e}"),
+        )
+    })?;
     let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<String>();
     state
         .sessions
@@ -751,7 +792,7 @@ pub async fn open_winrm(
         );
 
     let label = config.label();
-    let target = format!("{}:{}", config.host, config.port);
+    let target = format!("{}:{}", config.host, port);
     let run_state = state.clone();
     let thread_id = id.clone();
     let recorder_registry = Arc::clone(recorder);
@@ -764,8 +805,22 @@ pub async fn open_winrm(
             });
         };
         push(&format!(
-            "WinRM line mode -> {label} ({target})\r\nEach line runs as a PowerShell command. Ctrl+C clears the line, Ctrl+D disconnects.\r\nPS> "
+            "WinRM PowerShell (PSRP) -> {label} ({target})\r\nEach line runs in one persistent PowerShell session (cd and variables persist). Ctrl+C clears the line, Ctrl+D disconnects.\r\n"
         ));
+        let mut pool = match psrp_rs::RunspacePoolBuilder::new()
+            .open_winrm(&client, &host)
+            .await
+        {
+            Ok(pool) => pool,
+            Err(err) => {
+                push(&format!("WinRM PSRP open failed: {err}\r\n"));
+                recorder_registry.stop(&thread_id);
+                on_event(PtyEvent::Exit { code: Some(1) });
+                remove_session(&run_state, &thread_id);
+                return;
+            }
+        };
+        push("PS> ");
         let mut line = String::new();
         let mut after_cr = false;
         let mut quit = false;
@@ -785,25 +840,15 @@ pub async fn open_winrm(
                         let command = line.trim().to_string();
                         line.clear();
                         if !command.is_empty() {
-                            match session.run_powershell(&command).await {
-                                Ok(out) => {
-                                    let mut text = String::new();
-                                    if !out.stdout.is_empty() {
-                                        text.push_str(&winrm_term_text(&out.stdout));
-                                        if !text.ends_with("\r\n") {
-                                            text.push_str("\r\n");
-                                        }
+                            match psrp_rs::Pipeline::new(command.clone())
+                                .run_all_streams(&mut pool)
+                                .await
+                            {
+                                Ok(result) => {
+                                    let text = psrp_result_text(&result);
+                                    if !text.is_empty() {
+                                        push(&text);
                                     }
-                                    if !out.stderr.is_empty() {
-                                        text.push_str(&winrm_term_text(&out.stderr));
-                                        if !text.ends_with("\r\n") {
-                                            text.push_str("\r\n");
-                                        }
-                                    }
-                                    if text.is_empty() {
-                                        text = format!("(exit {})\r\n", out.exit_code);
-                                    }
-                                    push(&text);
                                 }
                                 Err(err) => {
                                     had_error = true;
@@ -837,6 +882,7 @@ pub async fn open_winrm(
                 break;
             }
         }
+        let _ = pool.close().await;
         push("\r\n");
         recorder_registry.stop(&thread_id);
         on_event(PtyEvent::Exit {

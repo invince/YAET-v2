@@ -69,7 +69,7 @@
 - [x] 串口（端口枚举、波特率/数据位/停止位/校验/流控、会话）
 - [x] FTP / FTPS 文件浏览器 + 10 个工具 + Docker ProFTPD 集成测试
 - [x] SMB/Samba 文件浏览器 + 10 个工具 + Docker Samba 集成测试
-- [x] WinRM：WSMan/NTLM 命令执行工具 + profile 解析；行模式终端已接（每行一条 PowerShell 命令，winrm-rs 3.1.0）；docker mock 集成测试（HTTPS + NTLMv2 + 消息封包）+ 真机 Win11 验证
+- [x] WinRM：WSMan/NTLM 命令执行工具 + profile 解析；行模式终端走 **PSRP 持久 runspace**（psrp-rs 5.1.1，cd/变量跨行保留）+ 表单「安全连接（HTTPS）」开关（useHttps，自动 5985↔5986）；docker mock 集成测试（HTTPS + NTLMv2 + 消息封包）+ 真机 Win11 验证
 - [ ] 插件提供的连接器（WebDAV / S3 示例）——依赖插件运行时
 
 ## M6 — 远程桌面（RDP / VNC）

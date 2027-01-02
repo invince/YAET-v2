@@ -81,6 +81,10 @@
     </mat-form-field>
   }
 
+  @if (isVisible('useHttps')) {
+    <mat-slide-toggle formControlName="useHttps">{{ 'PROFILES.WINRM_HTTPS' | translate }}</mat-slide-toggle>
+  }
+
   <app-auth-form
     formControlName="auth"
     [supportedAuthTypes]="AUTH_OPTIONS"
