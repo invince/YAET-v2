@@ -69,14 +69,14 @@
 - [x] 串口（端口枚举、波特率/数据位/停止位/校验/流控、会话）
 - [x] FTP / FTPS 文件浏览器 + 10 个工具 + Docker ProFTPD 集成测试
 - [x] SMB/Samba 文件浏览器 + 10 个工具 + Docker Samba 集成测试
-- [x] WinRM：WSMan/NTLM 命令执行工具 + profile 解析；行模式终端已接（每行一条 PowerShell 命令，winrm-rs 3.1.0）
+- [x] WinRM：WSMan/NTLM 命令执行工具 + profile 解析；行模式终端已接（每行一条 PowerShell 命令，winrm-rs 3.1.0）；docker mock 集成测试（HTTPS + NTLMv2 + 消息封包）+ 真机 Win11 验证
 - [ ] 插件提供的连接器（WebDAV / S3 示例）——依赖插件运行时
 
 ## M6 — 远程桌面（RDP / VNC）
 
 - [x] VNC WebSocket↔TCP 代理 + noVNC 前端（画质、缩放、剪贴板、键鼠）
 - [x] RDP RDCleanPath 代理（TLS 1.2 + TOFU 指纹）+ ironrdp-wasm 前端
-- [x] Docker x11vnc / xrdp 集成测试（`vnc_integration`、`rdp_integration`）
+- [x] Docker x11vnc / xrdp 集成测试（`vnc_integration`、`rdp_integration`；compose 已传 `YAET_IT_RDP_HOST/PORT`）+ 真机 Win11 Pro RDP 实测（ironrdp-wasm 渲染桌面）
 - [x] 代理层基准 + 真实 WebView 首帧 / 5 分钟 RSS/CPU 基准
 - [~] D6：保留前端解码退路例外（已记录于 plan / `docs/migration/m6-status.md` / `docs/migration/m6-benchmark.md`）
 - [ ] 输入往返延迟、多 VNC 编码组合、高变化画面帧率对比
