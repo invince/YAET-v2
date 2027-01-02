@@ -67,7 +67,7 @@ YAET-v2/
 │  ├─ yaet-audit/              JSONL 审计、保留期、脱敏
 │  ├─ yaet-exec/               执行生命周期：ingress → decision → approval → result
 │  ├─ yaet-connectors/         连接器 registry 与各实现（按需拆子 crate）
-│  ├─ yaet-tools/              agent 工具（21 个）与 human ops
+│  ├─ yaet-tools/              agent 工具（共享表，当前 49 个）与 human ops
 │  ├─ yaet-ai/                 provider、chat、工具白名单、用量统计
 │  ├─ yaet-surfaces/           mcp / acp / cli（clap），复用同一二进制
 │  ├─ yaet-plugin/             插件 SDK + 宿主 + 插件 RPC
@@ -155,7 +155,7 @@ D6 说明：v1 的 RDP/VNC 后端插件只是 WebSocket/协议代理，实际解
 
 - v1 JS 外部插件不兼容，发 v2 插件 SDK 与说明。
 - MCP/ACP 客户端配置改为指向 v2 二进制；协议消息格式与行为保持兼容（初始化、工具列表、错误码、stdio 不夹带日志）。
-- Agent 工具表（21 个）与 policy verbs 逐一对齐（参考 v1 `runtime/tools/shared/` 与 `runtime/policy/action.js`）。
+- Agent 工具表与 policy verbs 逐一对齐（参考 v1 `runtime/tools/shared/` 与 `runtime/policy/action.js`；当前 49 个共享工具）。
 
 ## 6. 里程碑
 
@@ -165,8 +165,8 @@ D6 说明：v1 的 RDP/VNC 后端插件只是 WebSocket/协议代理，实际解
 | M1 | `yaet-core`：原子配置存储、profile/proxy/tunnel/known_hosts、v1 导入器；`yaet-cipher` + `yaet-keyring` | 真实 v1 数据迁移通过；密文 golden vectors 全绿 — **已完成** |
 | M2 | `yaet-exec` + `yaet-policy` + approval queue + `yaet-audit` + 核心 agent 工具 | 三行/两行审计、fail-closed、deny 地板、profile-only 测试全绿 — **已完成** |
 | M3 | SSH 连接器闭环：PTY、exec、SFTP、SCP、端口转发、代理、known hosts、会话池/重连/录制 | **已完成**。SSH 功能对照表见 `docs/migration/m3-ssh-parity.md`；Docker 集成测试（sshd）通过 |
-| M4 | `yaet-surfaces`：MCP / ACP / CLI 原生实现；AI chat 与 provider 接入 | v1 的 MCP/ACP 客户端可指向 v2；stdio 行为测试通过 — **已完成**（AI chat 仅 21 共享工具、多会话未 e2e） |
-| M5 | Telnet、串口、FTP、Samba、WinRM + 文件浏览器组件 | 每类连接器有集成/演示路径；Samba/WinRM 风险已关闭 — **基本完成**（WinRM 行模式终端已接；Telnet 真机通过 2027-01-02；插件连接器 WebDAV/S3 真机通过；串口/FTP/Samba 仅集成测试） |
+| M4 | `yaet-surfaces`：MCP / ACP / CLI 原生实现；AI chat 与 provider 接入 | v1 的 MCP/ACP 客户端可指向 v2；stdio 行为测试通过 — **已完成**（AI chat 多会话未 e2e） |
+| M5 | Telnet、串口、FTP、Samba、WinRM + 文件浏览器组件 | 每类连接器有集成/演示路径；Samba/WinRM 风险已关闭 — **基本完成**（WinRM 行模式终端已接；Telnet 真机通过 2027-01-02；插件连接器 WebDAV/S3 真机通过；FTP/Samba 真机 DSM 通过；串口仅集成测试） |
 | M6 | RDP、VNC 远程桌面：Rust 后端协议/解码 + 前端 canvas 渲染（连接/输入/剪贴板/缩放） | 与 v1 远程桌面体验对齐；VNC 编码覆盖与延迟达标（否则记录退回前端渲染的例外）— **已完成**（D6 退路例外已记录，剩余对比基准非阻塞；真机 VNC/RDP 均通过 2027-01-02） |
 | M7 | 云同步（git）、设置备份、托盘/菜单/快捷键/通知、自动更新、v1→v2 迁移向导 | RC 构建、三平台安装包、迁移路径演练通过 — **代码与发布流水线完成**；首次 `yaet2-v8.3.0` 四平台产物发布验证收尾（macOS 公证 / Windows WebView2 检测待补） |
 | M8 | Beta 发布、e2e 全平台回归、插件 SDK v2、性能复测 | 性能指标达标，文档更新，v1 进入维护模式 — **进行中**（插件运行时/SDK v2、同机性能基线与 CI 门禁、三平台 e2e——Linux/Windows 真壳 + macOS Playwright mock-shell——已落地；Beta 发布演练、真机手测清单、安全回归补齐待做） |

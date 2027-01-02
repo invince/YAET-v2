@@ -33,7 +33,7 @@
 - [x] `yaet-policy` 规则、匹配器、grants、approval queue、policy config（deny 地板）
 - [x] `yaet-audit` JSONL、脱敏、截断、保留期（allow 3 行 / deny 2 行 / 未知工具 2 行）
 - [x] agent 接口 profile-only 凭据守卫（`MANUAL_CREDENTIALS_FORBIDDEN`）
-- [x] 21 个共享 agent 工具 + policy verbs 对齐
+- [x] 共享 agent 工具 + policy verbs 对齐（当前 49 个，`crates/yaet-tools/tests/tools_tests.rs` 断言数量）
 - [x] 边界守卫测试 `crates/yaet-exec/tests/boundary_tests.rs`
 - [x] Tauri 命令统一经 `audit.rs::run_command` 审计包装
 - [x] 从 v1 `*.spec.js` 逐条翻译剩余安全回归测试（`grants_tests.rs`、策略 sanitize/default/未加载 fail-safe、跨 surface 绕过矩阵、显式 requestId、审计保留期 0、session 缓冲/上限、ops 边界守卫）
@@ -52,13 +52,13 @@
 ## M4 — Headless surfaces 与 AI
 
 - [x] 单一 `yaet2` 二进制承载 GUI / CLI / MCP / ACP
-- [x] MCP stdio（21 工具、resources/prompts、错误码、不夹带日志）
+- [x] MCP stdio（共享工具表、resources/prompts、错误码、不夹带日志）
 - [x] ACP server（initialize / session / prompt / tools / model）
 - [x] CLI 子命令（mcp / acp / doctor / masterkey / known-hosts / profiles / replay / cloud）
 - [x] AI provider 客户端（OpenAI compatible、SSE、重试、取消、超时）
 - [x] AI chat loop 移入 `yaet-surfaces/ai_chat.rs` + GUI 工具审批桥
 - [x] 补齐 `session_*`、`exec_detach` / `exec_read(pid)` / `exec_kill`
-- [ ] AI chat 内置工具数只有 21 个共享工具（v1 chat 暴露 36 个，含 profile/file/session helper）
+- [x] AI chat 共享工具数量对齐（v2 现有 49 个，覆盖 v1 chat 暴露的 36 个名称，含 profile/file/session/SCP 别名）；此前文档写的「仅 21 个」已过时
 - [ ] `chatSessionId` / `crossSessionAccess` / `useContext` / `activeTabId` 仅接收未生效
 - [ ] AI 多会话历史 / ACP-in-app 无端到端测试
 - [ ] CLI `cloud upload` 有意未提供（GUI 上传），按设计保持
@@ -67,8 +67,8 @@
 
 - [x] Telnet（协商、NAWS、TTYPE、登录、代理、录制）；真机 Win11 VM 验证（2027-01-02：MobaXterm 内嵌 telnet 服务端 `.179:23`，`Win11 Telnet` profile 登录后 `hostname` → `DESKTOP-PFBDL4N`）
 - [x] 串口（端口枚举、波特率/数据位/停止位/校验/流控、会话）
-- [x] FTP / FTPS 文件浏览器 + 10 个工具 + Docker ProFTPD 集成测试
-- [x] SMB/Samba 文件浏览器 + 10 个工具 + Docker Samba 集成测试
+- [x] FTP / FTPS 文件浏览器 + 10 个工具 + Docker ProFTPD 集成测试；真机验证 2027-01-02（profile `DSM FTP`，DSM `192.168.220.5`，list/mkdir/write/read/list/delete 全绿，残留清理干净；坑：ftp path 要带尾斜杠）
+- [x] SMB/Samba 文件浏览器 + 10 个工具 + Docker Samba 集成测试；真机验证 2027-01-02（profile `DSM SMB`，`\\192.168.220.5\backup`，list/mkdir/write/read/list/delete 全绿，残留清理干净）
 - [x] WinRM：WSMan/NTLM 命令执行工具 + profile 解析；行模式终端走 **PSRP 持久 runspace**（psrp-rs 5.1.1，cd/变量跨行保留）+ 表单「安全连接（HTTPS）」开关（useHttps，自动 5985↔5986）；docker mock 集成测试（HTTPS + NTLMv2 + 消息封包）+ 真机 Win11 验证
 - [x] 插件提供的连接器（WebDAV / S3 示例）——插件运行时（sidecar）已打通；WebDAV（DSM vault 列目录）与 S3（MinIO 列对象）真机实测通过（2027-01-02，beta.19）
 
