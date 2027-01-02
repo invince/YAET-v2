@@ -74,7 +74,7 @@
 
 ## M6 — 远程桌面（RDP / VNC）
 
-- [x] VNC WebSocket↔TCP 代理 + noVNC 前端（画质、缩放、剪贴板、键鼠）
+- [x] VNC WebSocket↔TCP 代理 + noVNC 前端（画质、缩放、剪贴板、键鼠）；真机验证 2027-01-02（profile `xubuntu-remote vnc`，Xubuntu `192.168.220.72:5901`，noVNC 渲染 XFCE 桌面）
 - [x] RDP RDCleanPath 代理（TLS 1.2 + TOFU 指纹）+ ironrdp-wasm 前端
 - [x] Docker x11vnc / xrdp 集成测试（`vnc_integration`、`rdp_integration`；compose 已传 `YAET_IT_RDP_HOST/PORT`）+ 真机 Win11 Pro RDP 实测（ironrdp-wasm 渲染桌面）
 - [x] 代理层基准 + 真实 WebView 首帧 / 5 分钟 RSS/CPU 基准
