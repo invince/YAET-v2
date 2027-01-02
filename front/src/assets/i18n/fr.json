@@ -209,7 +209,8 @@
     "SAMBA_FILE_EXPLORER": "Explorateur de fichiers Samba",
     "SFTP_FILE_EXPLORER": "Explorateur de fichiers SFTP",
     "CUSTOM": "Personnalisé",
-    "JUMPER": "Hôte bastion"
+    "JUMPER": "Hôte bastion",
+    "WINRM_HTTPS": "Connexion sécurisée (HTTPS)"
   },
   "QUICKCONNECT": {
     "TITLE": "Connexion rapide"

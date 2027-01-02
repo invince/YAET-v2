@@ -4031,6 +4031,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "psrp-rs"
+version = "5.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8a6cf0e0cbbb69ec42ff22b484801aed25fbb675c336f474a5de414f18e88e64"
+dependencies = [
+ "aes 0.9.4",
+ "async-trait",
+ "indexmap 2.15.0",
+ "quick-xml",
+ "rand 0.10.5",
+ "rsa",
+ "thiserror 2.0.24",
+ "tokio",
+ "tokio-util",
+ "tracing",
+ "uuid",
+ "winrm-rs",
+ "zeroize",
+]
+
+[[package]]
 name = "quick-xml"
 version = "0.42.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7311,6 +7332,7 @@ name = "yaet-ops"
 version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
+ "psrp-rs",
  "serde",
  "serde_json",
  "sha1 0.10.7",

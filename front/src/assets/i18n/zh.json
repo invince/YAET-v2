@@ -211,7 +211,8 @@
     "CUSTOM": "自定义",
     "SERIAL_TERMINAL": "串口终端",
     "SERIAL_PORT": "串口设备 (如 COM1, /dev/ttyUSB0)",
-    "JUMPER": "跳板机"
+    "JUMPER": "跳板机",
+    "WINRM_HTTPS": "安全连接（HTTPS / WinRM over TLS）"
   },
   "QUICKCONNECT": {
     "TITLE": "快速连接"
