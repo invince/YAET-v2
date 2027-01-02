@@ -110,6 +110,20 @@ services:
       retries: 30
       start_period: 3s
 
+  winrm:
+    build:
+      context: ./docker
+      dockerfile: winrm.Dockerfile
+    image: yaet-v2-integration-winrm:python3.12
+    hostname: winrm
+    healthcheck:
+      # HTTPS listener: a bare TCP connect is enough to prove the mock is up.
+      test: ["CMD-SHELL", "python3 -c \"import socket; socket.create_connection(('127.0.0.1', 5986), 2).close()\""]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+      start_period: 3s
+
   test:
     build:
       context: ..
@@ -130,6 +144,8 @@ services:
       rdp:
         condition: service_healthy
       webdav:
+        condition: service_healthy
+      winrm:
         condition: service_healthy
     volumes:
       - ..:/src:ro
@@ -168,6 +184,12 @@ services:
       - YAET_IT_WEBDAV_URL=http://webdav:8080
       - YAET_IT_WEBDAV_USER=tester
       - YAET_IT_WEBDAV_PASSWORD=tester
+      - YAET_IT_RDP_HOST=rdp
+      - YAET_IT_RDP_PORT=3389
+      - YAET_IT_WINRM_HOST=winrm
+      - YAET_IT_WINRM_PORT=5986
+      - YAET_IT_WINRM_USER=tester
+      - YAET_IT_WINRM_PASSWORD=tester
     command:
       - sh
       - -c
@@ -179,6 +201,7 @@ services:
         cargo test --locked -p yaet-integration-tests --test samba_integration -- --test-threads=1 &&
         cargo test --locked -p yaet-integration-tests --test vnc_integration -- --test-threads=1 &&
         cargo test --locked -p yaet-integration-tests --test rdp_integration -- --test-threads=1 &&
+        cargo test --locked -p yaet-integration-tests --test winrm_integration -- --test-threads=1 &&
         cargo test --locked -p yaet-integration-tests --test webdav_integration -- --test-threads=1
 
 volumes:
